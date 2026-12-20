@@ -1,7 +1,7 @@
 import { encodeTile } from "@maplibre/mlt";
 import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EqualTilesArchive, decodeVectorTile, isMlt } from "../src/archive.ts";
+import { bundleLatitude, EqualTilesArchive, decodeVectorTile, isMlt } from "../src/archive.ts";
 import { encodeMvt } from "../src/mvt.ts";
 
 // One polygon (outer counter-clockwise with y up, as EqualTiles stores it) and one point, in both formats.
@@ -31,6 +31,12 @@ describe("index.json", () => {
     const idx = { minOrder: 12, maxOrder: 12, layers: ["buildings"], faces: [{ face: 1, file: "face1.pmtiles" }] };
     vi.stubGlobal("fetch", async () => new Response(gzipSync(JSON.stringify(idx)), { headers: { "content-type": "application/json" } }));
     expect(await new EqualTilesArchive("https://example.test/b").index()).toEqual(idx);
+  });
+  it("gives the bundle's latitude, and refuses one it does not know", async () => {
+    vi.stubGlobal("fetch", async (url: string) => new Response(JSON.stringify({ minOrder: 0, maxOrder: 1, faces: [], ...(url.includes("/a/") ? { lat: "authalic", ellipsoid: "GRS80" } : url.includes("/x/") ? { lat: "spherical" } : {}) })));
+    expect(await bundleLatitude("https://example.test/a/")).toMatchObject({ authalic: true, ellipsoid: "GRS80" });
+    expect((await bundleLatitude("https://example.test/g")).authalic).toBe(false);
+    await expect(bundleLatitude("https://example.test/x")).rejects.toThrow(/lat/);
   });
   it("is read when plain", async () => {
     const idx = { minOrder: 4, maxOrder: 12, faces: [] };

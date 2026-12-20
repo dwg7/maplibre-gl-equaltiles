@@ -1,6 +1,7 @@
 import type { EqualTilesIndex, RawTileReader } from "./archive.js";
 import { gridToTile } from "./healpix-crs.js";
 import { encodePng } from "./png.js";
+import { authalicZ, latitudeOf } from "./latitude.js";
 
 /**
  * EqualTiles elevation (`hpxd`): each tile from Norder 3 down keeps only its difference from the
@@ -474,6 +475,7 @@ export class DemArchive {
 
   private async buildHealpixTile(z: number, x: number, y: number): Promise<Uint8Array> {
     const idx = await this.index;
+    latitudeOf(idx); // refuses an unknown lat or ellipsoid; grid tiles are the bundle's own cells
     const W = idx.width ?? 512;
     const t = gridToTile(z, x, y);
     const g = t ? await this.resolve(t.face, Math.min(t.order, idx.maxOrder), t.ix >> Math.max(0, t.order - idx.maxOrder), t.iy >> Math.max(0, t.order - idx.maxOrder)) : null;
@@ -503,6 +505,7 @@ export class DemArchive {
 
   private async buildMercatorTile(z: number, x: number, y: number): Promise<Uint8Array> {
     const idx = await this.index;
+    const lat = latitudeOf(idx);
     const W = idx.width ?? 512, S = this.tileSize, n = 2 ** z;
     const k = demOrderFor(z, y, S, W, idx.maxOrder, this.orderOffset);
     const tilesPerFace = 2 ** k, N = tilesPerFace * W, last = N - 1;
@@ -537,7 +540,7 @@ export class DemArchive {
     }
     const maxCoord = 1 - 2 ** -53;
     for (let r = 0; r < S; r++) {
-      const my = (y + (r + 0.5) / S) / n, zz = Math.tanh(Math.PI * (1 - 2 * my));
+      const my = (y + (r + 0.5) / S) / n, zz = authalicZ(Math.tanh(Math.PI * (1 - 2 * my)), lat); // tanh: sin(geodetic latitude)
       const za = zz < 0 ? -zz : zz;
       const rowOff = r * S;
       if (za <= 2 / 3) {

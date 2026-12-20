@@ -67,13 +67,14 @@ y points up, MVT y points down).
 
 ```js
 import { addProjection, addProtocol, Map } from "maplibre-gl";
-import { healpixCrs, Protocol } from "maplibre-gl-equaltiles";
+import { bundleLatitude, healpixCrs, Protocol } from "maplibre-gl-equaltiles";
 
-addProjection(healpixCrs("custom:healpix"));
+const bundle = "https://tiles.equaltiles.org/osm-world-base-mlt";
+// The plane is cut on the bundle's latitude (see "Authalic and geodetic latitude").
+addProjection(healpixCrs("custom:healpix", await bundleLatitude(bundle)));
 const protocol = new Protocol();
 addProtocol("equaltiles-healpix", protocol.healpix);
 
-const bundle = "https://tiles.equaltiles.org/osm-world-base-mlt";
 new Map({
   container: "map",
   center: [139.767, 35.681], zoom: 10,
@@ -246,6 +247,26 @@ The example draws hill shading and 3D terrain unless `?dem=none`; `?terrain=0` s
 terrain off (the terrain button toggles it). Try `#12.2/35.345/138.735/-25/72` for Mt Fuji. Native
 mode draws elevation too: `equaltiles-healpix://` serves each EqualTiles elevation tile as one grid
 tile (Mt Fuji there: `healpix.html#12.87/35.345/138.735/20/72`).
+
+## Authalic and geodetic latitude
+
+The EqualTiles SPEC (section 2) takes z = sin(ξ), with ξ the authalic latitude on WGS84 (or
+GRS80), for bundles made since 2026-12-20, so that every cell has the same area on the ellipsoid.
+Older bundles take z = sin(geodetic latitude). The two differ by up to 0.128° (14 km; 0.12° in
+Tokyo). Each bundle's `index.json` says which (`"lat": "authalic"`, missing means geodetic;
+`"ellipsoid": "GRS80"`, missing means WGS84), and the plugin reads it:
+
+- Mercator mode converts every bundle on its own latitude: vertices (`faceToMercator`), the tiles a
+  Mercator tile covers (`coverBounds`) and elevation pixels. Bundles of both kinds line up.
+- Native mode draws one plane, so `healpixCrs(name, latitude)` takes one latitude: pass
+  `await bundleLatitude(url)` of your bundles. A bundle on the other one is drawn up to 14 km off;
+  the example page names such bundles in the console.
+- An `index.json` with any other `lat` or `ellipsoid` value is refused: its tiles fail with an
+  error instead of being drawn in the wrong place.
+
+The conversions (`latitudeOf`, `authalicLat`, `geodeticLat`, `authalicZ`, `geodeticSin`) are
+exported. They follow Snyder (1987, eq. 3-11 and 3-12) and go around the vendored HEALPix code,
+which takes z = sin(latitude): it is handed the authalic latitude. On geodetic bundles nothing changes.
 
 ## How a zoom picks a HEALPix order
 

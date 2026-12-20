@@ -6,6 +6,7 @@
 import { MAX_MERCATOR_LAT } from "./mercator.js";
 import { MVT_LINESTRING, MVT_POINT, MVT_POLYGON, type FlatMvtFeature, type MvtFeature, type PropValue } from "./mvt.js";
 import { xyfToLoc, type HpxCell } from "./vendor/healpix.js";
+import { GEODETIC, geodeticSin, type Latitude } from "./latitude.js";
 import { toFlat, type FlatLayer } from "./flat.js";
 import { Pairs, clipLineFlat, clipRingFlat, dedupeRoundedFlat, ringAreaFlat, simplifyLineFlat, simplifyRingFlat } from "./flatgeom.js";
 
@@ -108,13 +109,15 @@ const zphi = [0, 0];
 
 /**
  * Face (x, y) straight to Web Mercator (x, y in [0, 1], y down). HEALPix gives z = sin(latitude)
- * directly, which is all Mercator needs, so there is no asin/sin round trip through degrees.
+ * directly, which is all Mercator needs (as sin of the geodetic latitude: on authalic bundles z is
+ * turned back first), so there is no asin/sin round trip through degrees.
  */
-export function faceToMercator(face: number, x: number, y: number, out: [number, number]): [number, number] {
+export function faceToMercator(face: number, x: number, y: number, out: [number, number], lat: Latitude = GEODETIC): [number, number] {
   xyfToLoc(face, x, y, zphi);
   let mx = zphi[1] * INV_2PI + 0.5;
   if (mx >= 1) mx -= 1;
-  const z = zphi[0] > S_MAX ? S_MAX : zphi[0] < -S_MAX ? -S_MAX : zphi[0];
+  const s = lat.authalic ? geodeticSin(zphi[0], lat) : zphi[0];
+  const z = s > S_MAX ? S_MAX : s < -S_MAX ? -S_MAX : s;
   out[0] = mx;
   out[1] = 0.5 - Math.log((1 + z) / (1 - z)) * INV_4PI;
   return out;
@@ -128,12 +131,13 @@ export function faceToMercator(face: number, x: number, y: number, out: [number,
  */
 const MAX_SEGMENT = 256;
 
-/** Moves one EqualTiles tile into Mercator. `keep` filters layers by name. */
-export function projectTile(source: SourceLayer[] | FlatLayer[], order: number, cell: HpxCell, keep?: (name: string) => boolean): ProjectedTile {
+/** Moves one EqualTiles tile into Mercator. `keep` filters layers by name; `lat` is the bundle's latitude. */
+export function projectTile(source: SourceLayer[] | FlatLayer[], order: number, cell: HpxCell, keep?: (name: string) => boolean, lat: Latitude = GEODETIC): ProjectedTile {
   const layers = isFlat(source) ? source : toFlat(source);
   const n = 2 ** order;
   const m: [number, number] = [0, 0];
-  faceToMercator(cell.face, (cell.ix + 0.5) / n, (cell.iy + 0.5) / n, m);
+  faceToMercator(cell.face, (cell.ix + 0.5) / n, (cell.iy + 0.5) / n, m, lat);
+  const authalic = lat.authalic;
   const ax = m[0], ay = m[1];
   const face = cell.face, ix = cell.ix, iy = cell.iy, invN = 1 / n;
   const jrll = JRLL[face], jpll = JPLL[face], eq = face >= 4 && face < 8;
@@ -180,6 +184,7 @@ export function projectTile(source: SourceLayer[] | FlatLayer[], order: number, 
       const phi = nr < 1e-15 ? 0 : PI_4 * tmp / nr;
       let mx = phi * INV_2PI + 0.5;
       if (mx >= 1) mx -= 1;
+      if (authalic) z = geodeticSin(z, lat); // as faceToMercator
       const zc = z > S_MAX ? S_MAX : z < -S_MAX ? -S_MAX : z;
       const my = 0.5 - Math.log((1 + zc) / (1 - zc)) * INV_4PI;
       mx += Math.round(prevX - mx);

@@ -2,19 +2,28 @@
 import { addProjection, addProtocol, Map as MaplibreMap, setWorkerUrl, TerrainControl, type StyleSpecification } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { healpixCrs, Protocol } from "../src/index.ts";
+import { bundleLatitude, GEODETIC, healpixCrs, Protocol } from "../src/index.ts";
 import { buildingsBundle, demBundle, equalTilesStyle, landcoverBundle, plusBundle } from "./style.ts";
 import { TrueNorthNavigationControl } from "./compass.ts";
 import { HEALPIX_BEARING, healpixNorth, linkTo } from "./switch.ts";
 
 setWorkerUrl(workerUrl);
-addProjection(healpixCrs("custom:healpix"));
 const params = new URLSearchParams(location.search);
 const bundle = params.get("bundle") ?? "https://tiles.equaltiles.org/osm-world-base-mlt";
 const buildings = buildingsBundle(params);
 const plus = plusBundle(params);
 const landcover = landcoverBundle(params);
 const dem = demBundle(params);
+// The plane is cut on one latitude (EqualTiles SPEC section 2: authalic since 2026-12-20, geodetic
+// before): take the base bundle's, from its index.json. A bundle on the other one would sit up to
+// 14 km off here, so it is named in the console (the Mercator page draws each bundle on its own).
+const bundles = [bundle, plus, buildings, dem, landcover].filter((u): u is string => !!u);
+const latitudes = await Promise.all(bundles.map((u) => bundleLatitude(u).catch(() => undefined)));
+const latitude = latitudes[0] ?? GEODETIC;
+latitudes.forEach((l, i) => {
+  if (l && l.authalic !== latitude.authalic) console.warn(`EqualTiles: ${bundles[i]} is on the ${l.authalic ? "authalic" : "geodetic"} latitude, the map on the ${latitude.authalic ? "authalic" : "geodetic"} one: it is drawn up to 14 km off.`);
+});
+addProjection(healpixCrs("custom:healpix", latitude));
 // As in the Mercator example: bundles load in turn (base map, green areas and names, buildings,
 // elevation; ?order=0 loads them all at once), tiles nearest the screen centre first, ?parallel= at
 // a time per bundle (default 8), tiles built in a worker (?workers=0: on the main thread).

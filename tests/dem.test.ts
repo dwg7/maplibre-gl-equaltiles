@@ -3,6 +3,7 @@ import { deflateRawSync, inflateSync, crc32 } from "node:zlib";
 import { heightsOf, parseHpxd, predictChild, inflateRaw, DemArchive, terrariumOf, demOrderFor } from "../src/dem.js";
 import { encodePng } from "../src/png.js";
 import { lonLatToXYF } from "../src/vendor/healpix.js";
+import { authalicLat, latitudeOf } from "../src/latitude.js";
 
 /** Writes an hpxd tile (inflated form). */
 function hpxd(opts: { version?: number; tol?: number; width: number; div?: number; valid?: Uint8Array; q: number[] }): Uint8Array {
@@ -368,5 +369,32 @@ describe("Protocol with an elevation bundle", () => {
     const { w, h } = heightsFromPng(new Uint8Array(data as ArrayBuffer));
     expect(w).toBe(16);
     expect(h.every((v) => v === 1234)).toBe(true);
+  });
+});
+
+describe("DemArchive on an authalic bundle", () => {
+  const W = 8;
+  const index = { minOrder: 0, maxOrder: 2, rootOrder: 2, width: W, kind: "raster-dem", lat: "authalic" as const, faces: Array.from({ length: 12 }, (_, face) => ({ face, file: "", tiles: 1, bytes: 1 })) };
+  /** Root tiles hold 100 x face metres. */
+  const reader = async (face: number, order: number) => order > 2 ? undefined : new Uint8Array(deflateRawSync(hpxd({ width: W, tol: 0, q: new Array(W * W).fill(order === 2 ? 100 * face : 0) })));
+
+  it("takes each pixel's face from its authalic latitude", async () => {
+    const l = latitudeOf({ lat: "authalic" });
+    // Tile 5/16/12 (lon 0..11.25, lat 34.0..41.0) holds the edge between faces N0 and E0, which leaves
+    // the equatorial zone at lon 0, lat 41.8: about 41 of its 64 x 64 pixels change face between readings.
+    const S = 256, z = 5, x = 16, y = 12; // 256 px so that the band where the readings differ is a few pixels wide
+    const { w, h } = heightsFromPng(await new DemArchive(reader, Promise.resolve(index), { tileSize: S }).mercatorTile(z, x, y));
+    const lonOf = (c: number) => ((x + (c + 0.5) / w) / 2 ** z) * 360 - 180;
+    const latOf = (r: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + (r + 0.5) / w)) / 2 ** z))) * 180) / Math.PI;
+    const faceOf = (c: number, r: number, a: boolean) => lonLatToXYF(lonOf(c), a ? authalicLat(latOf(r), l) : latOf(r)).face;
+    let differ = 0;
+    for (let r = 1; r < w - 1; r++) for (let c = 1; c < w - 1; c++) {
+      const f = faceOf(c, r, true);
+      // Pixels next to a face edge blend the two faces; check the others.
+      if ([[c - 1, r], [c + 1, r], [c, r - 1], [c, r + 1]].some(([cc, rr]) => faceOf(cc, rr, true) !== f)) continue;
+      expect(h[r * w + c]).toBe(100 * f);
+      if (faceOf(c, r, false) !== f) differ++;
+    }
+    expect(differ).toBeGreaterThan(5); // read as geodetic, these pixels would take the other face
   });
 });

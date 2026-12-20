@@ -11,6 +11,7 @@ import { encodeMvt, type EncodableLayer, type FlatMvtFeature, type MvtFeature, t
 import { Pairs, clipLineFlat, clipRingFlat, ringAreaFlat } from "./flatgeom.js";
 import { mergePolygons, projectTile, renderTile, type ProjectedTile, type SourceLayer } from "./projected.js";
 import { cellOf } from "./vendor/healpix.js";
+import { GEODETIC, latitudeOf, type Latitude } from "./latitude.js";
 import { GRID_ZOOM_OFFSET, gridToTile } from "./healpix-crs.js";
 import { flipFlatLayers, flipLayers, type FlatMvtLayer } from "./native.js";
 import { decodeMltFlat, decodeMvtFlat, type FlatLayer } from "./flat.js";
@@ -33,6 +34,10 @@ export interface EqualTilesIndex {
   rootOrder?: number;
   /** Elevation and raster bundles: tile width in pixels. */
   width?: number;
+  /** Latitude z is taken on (SPEC section 2): "authalic", or "geodetic" when missing. */
+  lat?: "authalic" | "geodetic";
+  /** Ellipsoid of the authalic latitude: "WGS84" (when missing) or "GRS80". */
+  ellipsoid?: "WGS84" | "GRS80";
 }
 
 /** Returns the raw (decompressed) bytes of a tile, or undefined if the archive has none. */
@@ -224,6 +229,14 @@ async function readIndex(url: string): Promise<EqualTilesIndex> {
   return JSON.parse(text) as EqualTilesIndex;
 }
 
+/**
+ * The latitude a bundle's tiles are cut on, from its index.json (SPEC sections 2 and 7). For the
+ * HEALPix CRS, which holds one kind: `healpixCrs(name, await bundleLatitude(url))`.
+ */
+export async function bundleLatitude(baseUrl: string): Promise<Latitude> {
+  return latitudeOf(await readIndex(`${baseUrl.replace(/\/+$/, "")}/index.json`));
+}
+
 export class EqualTilesArchive {
   readonly baseUrl: string;
   private readonly opts: Required<Omit<ArchiveOptions, "readTile" | "index" | "layerMaxOrder" | "layerMinOrder" | "overview" | "bundles" | "dem" | "minZoom" | "priority">>;
@@ -245,6 +258,8 @@ export class EqualTilesArchive {
   private readonly readTile: RawTileReader;
   private readonly indexPromise: Promise<EqualTilesIndex>;
   private loadedIndex?: EqualTilesIndex;
+  /** The bundle's latitude, from index.json (geodetic until it is read). */
+  private lat: Latitude = GEODETIC;
   private readonly faces = new Map<number, BatchReader>();
   private readonly cache = new Map<string, Promise<ProjectedTile | null>>();
 
@@ -274,6 +289,8 @@ export class EqualTilesArchive {
     this.indexPromise = (options.index
       ? Promise.resolve(options.index)
       : readIndex(`${this.baseUrl}/index.json`)).then((index) => {
+      // An unknown lat or ellipsoid rejects the index: nothing is drawn rather than drawn 14 km off.
+      this.lat = latitudeOf(index);
       this.loadedIndex = index;
       return index;
     });
@@ -320,7 +337,7 @@ export class EqualTilesArchive {
     this.reading.set(key, read);
     const unread = () => { if (this.reading.get(key) === read) this.reading.delete(key); };
     read.then(unread, unread);
-    const p = read.then((b) => (b ? projectTile(decodeFlat(b), order, c, keep) : null));
+    const p = read.then((b) => (b ? projectTile(decodeFlat(b), order, c, keep, this.lat) : null));
     this.cache.set(key, p);
     p.then((pt) => {
       if (this.cache.get(key) !== p || !pt) return;
@@ -354,7 +371,7 @@ export class EqualTilesArchive {
     const idx = await this.indexPromise;
     const b = tileBounds(z, x, y);
     const order = this.orderFor(z, b, idx);
-    return { order, tiles: coverBounds(order, this.opts.wholeFeatures ? widen(b, order) : b) };
+    return { order, tiles: coverBounds(order, this.opts.wholeFeatures ? widen(b, order) : b, this.lat) };
   }
 
   private orderFor(z: number, b: LonLatBounds, idx: EqualTilesIndex, orderOffset = this.opts.orderOffset): number {
@@ -444,7 +461,7 @@ export class EqualTilesArchive {
   }
 
   private async buildMercatorTile(z: number, x: number, y: number, b: LonLatBounds, idx: EqualTilesIndex, order: number, signal: AbortSignal, fetched: () => void): Promise<Uint8Array> {
-    const tiles = coverBounds(order, this.opts.wholeFeatures ? widen(b, order) : b);
+    const tiles = coverBounds(order, this.opts.wholeFeatures ? widen(b, order) : b, this.lat);
     this.overview = resolveOverview(this.overviewOption, idx.minOrder);
     const overview = z < idx.minOrder + 2 && !!this.overview;
     if (overview && this.overview && z < this.overview.minZoom) return new Uint8Array(0);
@@ -471,10 +488,10 @@ export class EqualTilesArchive {
     const cappedNames = new Set([...capped.values(), ...floored.values()].flatMap((v) => [...v]));
     const mainLayers = cappedNames.size && all ? all.filter((n) => !cappedNames.has(n)) : undefined;
     const passes: { order: number; tiles: number[]; layers?: string[] }[] = [{ order, tiles, layers: overview && this.overview ? this.overview.layers ?? mainLayers : mainLayers }];
-    for (const [k, names] of capped) passes.push({ order: k, tiles: coverBounds(k, b), layers: [...names].sort() });
+    for (const [k, names] of capped) passes.push({ order: k, tiles: coverBounds(k, b, this.lat), layers: [...names].sort() });
     const floorNames = new Set<string>();
     for (const [k, names] of floored) {
-      const t = coverBounds(k, b);
+      const t = coverBounds(k, b, this.lat);
       if (t.length > this.opts.floorMaxTiles) continue;
       passes.push({ order: k, tiles: t, layers: [...names].sort() });
       for (const n of names) floorNames.add(n);

@@ -8,11 +8,13 @@ export class Protocol extends BaseProtocol {
   }
 }
 export type { ProtocolOptions, RequestParameters } from "./protocol.js";
-export { EqualTilesArchive, decodeMlt, decodeMvt, decodeVectorTile, isMlt } from "./archive.js";
+export { EqualTilesArchive, bundleLatitude, decodeMlt, decodeMvt, decodeVectorTile, isMlt } from "./archive.js";
 export type { ArchiveOptions, EqualTilesIndex, RawTileReader } from "./archive.js";
 export { LocalBackend, WorkerBackend, createWorkerHandler } from "./backend.js";
 export type { Backend, WorkerLike, WorkerRequest, WorkerResponse } from "./backend.js";
 export { chooseOrder, coverBounds } from "./cover.js";
+export { GEODETIC, latitudeOf, authalicLat, geodeticLat, authalicZ, geodeticSin } from "./latitude.js";
+export type { Latitude } from "./latitude.js";
 export { tileBounds } from "./mercator.js";
 export { encodeMvt } from "./mvt.js";
 export { reprojectLayers } from "./reproject.js";

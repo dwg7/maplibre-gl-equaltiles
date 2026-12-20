@@ -1,5 +1,6 @@
 /** Which EqualTiles (HEALPix NESTED) tiles a Web Mercator tile needs. */
 import { hpxBoundary, hpxNeighbors, lonLatToNest } from "./vendor/healpix.js";
+import { authalicLat, GEODETIC, type Latitude } from "./latitude.js";
 import type { LonLatBounds } from "./mercator.js";
 
 /** Side of a HEALPix tile at order 0, in Earth radii: sqrt(4π/12). */
@@ -65,9 +66,11 @@ export function ringIntersectsBounds(ring: [number, number][], b: LonLatBounds):
 /**
  * All HEALPix tiles of `order` that overlap the lon/lat bounds, as NESTED numbers, sorted.
  * Breadth-first from the tile under the centre: the tiles that meet a convex region are connected
- * through their 8 neighbours, so this finds every one and nothing else.
+ * through their 8 neighbours, so this finds every one and nothing else. `lat` is the bundle's latitude:
+ * on authalic bundles the bounds are moved to authalic latitudes, where the HEALPix code works.
  */
-export function coverBounds(order: number, b: LonLatBounds): number[] {
+export function coverBounds(order: number, bounds: LonLatBounds, lat: Latitude = GEODETIC): number[] {
+  const b = lat.authalic ? { ...bounds, south: authalicLat(bounds.south, lat), north: authalicLat(bounds.north, lat) } : bounds;
   const cLon = (b.west + b.east) / 2, cLat = (b.south + b.north) / 2;
   const start = lonLatToNest(cLon, cLat, order);
   const seen = new Set<number>([start]);

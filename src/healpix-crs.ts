@@ -10,6 +10,7 @@
  * EqualTiles archives as they are, in the HEALPix projection, with no reprojection.
  */
 import { lonLatToXYF, xyfToLonLat } from "./vendor/healpix.js";
+import { authalicLat, geodeticLat, GEODETIC, type Latitude } from "./latitude.js";
 
 /** Plane position (u, v) of each face's (0, 0) corner, in face widths. */
 export const FACE_OFFSET: [number, number][] = [
@@ -29,20 +30,20 @@ export const FACE_METRES = 6371008.8 * Math.sqrt(Math.PI / 3);
 
 const faceAt = new Map(FACE_OFFSET.map(([u, v], f) => [`${u},${v}`, f]));
 
-/** lon/lat (degrees) -> plane (u, v) in face widths. */
-export function lonLatToPlane(lon: number, lat: number): [number, number] {
-  const f = lonLatToXYF(lon, lat);
+/** lon/lat (degrees, geodetic) -> plane (u, v) in face widths, for bundles on `latitude`. */
+export function lonLatToPlane(lon: number, lat: number, latitude: Latitude = GEODETIC): [number, number] {
+  const f = lonLatToXYF(lon, authalicLat(lat, latitude));
   const [u, v] = FACE_OFFSET[f.face];
   return [u + f.x, v + f.y];
 }
 
-/** Plane (u, v) -> lon/lat, or null outside the 12 faces. */
-export function planeToLonLat(u: number, v: number): [number, number] | null {
+/** Plane (u, v) -> lon/lat (geodetic), or null outside the 12 faces, for bundles on `latitude`. */
+export function planeToLonLat(u: number, v: number, latitude: Latitude = GEODETIC): [number, number] | null {
   const fu = Math.floor(u), fv = Math.floor(v);
   const face = faceAt.get(`${fu},${fv}`);
   if (face === undefined) return null;
   const ll = xyfToLonLat(face, u - fu, v - fv);
-  return [ll[0], ll[1]];
+  return [ll[0], geodeticLat(ll[1], latitude)];
 }
 
 /** The EqualTiles tile behind grid tile z/x/y, or null for a grid tile outside the faces. */
@@ -58,17 +59,20 @@ export function gridToTile(z: number, x: number, y: number): { face: number; ord
   return { face, order, ix: cu - fu * n, iy: cv - fv * n };
 }
 
-/** The CRS object for `maplibregl.addProjection`. */
-export function healpixCrs(name = "custom:healpix") {
+/**
+ * The CRS object for `maplibregl.addProjection`. `latitude` must be that of the bundles drawn on it
+ * (`latitudeOf(index)`): the plane holds one kind, and bundles of the other sit up to 14 km off.
+ */
+export function healpixCrs(name = "custom:healpix", latitude: Latitude = GEODETIC) {
   return {
     name,
     projection: {
       forward([lon, lat]: number[]): number[] {
-        const [u, v] = lonLatToPlane(lon, lat);
+        const [u, v] = lonLatToPlane(lon, lat, latitude);
         return [u * FACE_METRES, v * FACE_METRES];
       },
       inverse([x, y]: number[]): number[] | null {
-        return planeToLonLat(x / FACE_METRES, y / FACE_METRES);
+        return planeToLonLat(x / FACE_METRES, y / FACE_METRES, latitude);
       },
     },
     tileMatrixSet: { origin: [ORIGIN_U * FACE_METRES, ORIGIN_V * FACE_METRES] as [number, number], extentAtZoom0: GRID_FACES * FACE_METRES },

@@ -1,0 +1,17 @@
+name: Feature request
+description: A map you want to draw that the plugin cannot draw today.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What you want to draw
+      description: The map, the bundle, and who will use it.
+    validations:
+      required: true
+  - type: textarea
+    id: blocker
+    attributes:
+      label: What stops you today
+    validations:
+      required: true

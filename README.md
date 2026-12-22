@@ -414,6 +414,17 @@ Every push to `main` runs the tests and publishes `dist-example/` to GitHub Page
 `src/vendor/healpix.ts` is the HEALPix index math from the
 [EqualTiles repository](https://github.com/kenjiyoshidahome2026-bit/equaltiles) (MIT).
 
+## Project documents
+
+- [GOVERNANCE.md](GOVERNANCE.md): ownership, decisions, and the planned move to dwg7
+- [MAINTAINERS.md](MAINTAINERS.md)
+- [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+- [SECURITY.md](SECURITY.md): report vulnerabilities privately
+- [SUPPORT.md](SUPPORT.md)
+- [PRIVACY.md](PRIVACY.md): what the plugin and the demo fetch, and what they do not collect
+- [DO_NO_HARM.md](DO_NO_HARM.md)
+- [docs/DPG.md](docs/DPG.md): self-assessment against the Digital Public Goods Standard
+
 ## License
 
 CC0 1.0 Universal ([`LICENSE`](LICENSE)), except the vendored files below. `src/vendor/healpix.ts` and `tests/fixtures/healpix-healpy.json` come

@@ -1,0 +1,34 @@
+name: Bug report
+description: Something is drawn wrong, missing, slow, or throws an error.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: input
+    id: url
+    attributes:
+      label: Demo URL or bundle
+      description: The demo URL with its `#zoom/lat/lon` hash, or the bundle URL you load.
+  - type: textarea
+    id: code
+    attributes:
+      label: Code
+      description: The shortest code that shows the problem, if it is not the demo.
+      render: ts
+  - type: input
+    id: browser
+    attributes:
+      label: Browser, MapLibre GL JS version, commit
+      placeholder: Chrome 140, maplibre-gl 6.22.0, commit 8b1345a
+    validations:
+      required: true
+  - type: textarea
+    id: console
+    attributes:
+      label: Console output
+      render: text

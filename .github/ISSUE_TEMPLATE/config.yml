@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability privately
+    url: https://github.com/yuiseki/maplibre-gl-equaltiles/security/advisories/new
+    about: Do not open a public issue for security problems.
+  - name: Problems with the tile data itself
+    url: https://github.com/kenjiyoshidahome2026-bit/equaltiles/issues
+    about: The EqualTiles format and its bundles are maintained upstream.

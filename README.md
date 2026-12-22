@@ -390,7 +390,9 @@ the Earth; fill this layer for the ocean, and keep the background for "outside".
   Mercator tile. A reversed edge shared by two matching single shells is removed only when the
   result is one ring with the same integer area. Lines with matching properties and IDs join at
   exact endpoints of degree two, keeping the direction of their fragments when those agree.
-  Features without IDs are never joined. Holes, ambiguous junctions, and unmatched cuts stay in the output.
+  Features without IDs are never joined, and features whose ID appears once in a layer are skipped
+  at almost no cost. The OSM bundles of tiles.equaltiles.org carry no feature IDs, so the option
+  changes nothing for them. Holes, ambiguous junctions, and unmatched cuts stay in the output.
 - Overview zooms of the OSM base bundle read every order-4 tile in view: a world view downloads
   about 10 MB once (with `overview.layers`, unused layers are still downloaded, then dropped).
 - Elevation bundles are read (see above), raster image bundles not yet.

@@ -17,6 +17,19 @@ function sameAttributes(a: MvtFeature, b: MvtFeature): boolean {
     && keys.every((key) => Object.hasOwn(b.properties, key) && Object.is(a.properties[key], b.properties[key]));
 }
 
+type Joinable = { type: number; id?: number; unsafeId?: true };
+
+/**
+ * Lines and polygons whose ID another line or polygon of the layer shares. Only those can be
+ * fragments of one feature, so the rest skip the work of stitching (#7).
+ */
+export function sharedIdFeatures(features: readonly Joinable[]): boolean[] {
+  const counts = new Map<number, number>();
+  const joinable = (f: Joinable) => (f.type === MVT_LINESTRING || f.type === MVT_POLYGON) && f.id !== undefined && !f.unsafeId;
+  for (const f of features) if (joinable(f)) counts.set(f.id!, (counts.get(f.id!) ?? 0) + 1);
+  return features.map((f) => joinable(f) && counts.get(f.id!)! > 1);
+}
+
 type Side = 0 | 1;
 type LinePart = {
   feature: number;
@@ -96,6 +109,8 @@ type RingEdge = { feature: number; from: string; to: string };
 type Boundary = { edges: RingEdge[]; area: bigint };
 type PointIndex = [Pt[], Pt[]];
 
+const edgeKey = (from: string, to: string): string => from < to ? `${from}:${to}` : `${to}:${from}`;
+
 function twiceArea(points: Pt[]): bigint {
   let area = 0n;
   for (let i = 0, previous = points[points.length - 1]; i < points.length; i++) {
@@ -133,7 +148,7 @@ function* interiorVertices(a: Pt, b: Pt, points: PointIndex): Generator<Pt> {
   const order = points[byX ? 0 : 1];
   for (let i = byX ? x0 : y0, end = byX ? x1 : y1; i < end; i++) {
     const p = order[i];
-    if (p === a || p === b || p[0] < minX || p[0] > maxX || p[1] < minY || p[1] > maxY) continue;
+    if ((p[0] === a[0] && p[1] === a[1]) || (p[0] === b[0] && p[1] === b[1]) || p[0] < minX || p[0] > maxX || p[1] < minY || p[1] > maxY) continue;
     if ((BigInt(p[0]) - BigInt(a[0])) * dy === (BigInt(p[1]) - BigInt(a[1])) * dx) yield p;
   }
 }
@@ -177,10 +192,13 @@ export function stitchPolygonFeatures(features: MvtFeature[]): MvtFeature[] {
   const polygons = new Map<number, Boundary>();
   const vertices = new Map<string, Pt>();
   const occurrences = new Map<string, RingEdge[]>();
+  const shared = sharedIdFeatures(features);
+  const others: Pt[][] = []; // Rings of polygons that cannot join: they only guard the seams.
   features.forEach((feature, fi) => {
     if (feature.type !== MVT_POLYGON) return;
     for (const points of feature.geometry) {
       if (!points.every((p) => p.every(Number.isSafeInteger))) continue;
+      if (!shared[fi]) { others.push(points); continue; }
       const keys = points.map(pointKey);
       keys.forEach((key, i) => vertices.set(key, points[i]));
       const edges: RingEdge[] = [];
@@ -189,7 +207,7 @@ export function stitchPolygonFeatures(features: MvtFeature[]): MvtFeature[] {
         if (from === to) continue;
         const edge: RingEdge = { feature: fi, from, to };
         edges.push(edge);
-        append(occurrences, from < to ? `${from}:${to}` : `${to}:${from}`, edge);
+        append(occurrences, edgeKey(from, to), edge);
       }
       if (feature.geometry.length === 1 && keys.length >= 3 && new Set(keys).size === keys.length) {
         const area = twiceArea(points);
@@ -198,7 +216,7 @@ export function stitchPolygonFeatures(features: MvtFeature[]): MvtFeature[] {
     }
   });
 
-  const candidates: [RingEdge, RingEdge][] = [];
+  let candidates: [RingEdge, RingEdge][] = [];
   const candidatePoints = new Map<string, Pt>();
   for (const edges of occurrences.values()) {
     if (edges.length !== 2) continue;
@@ -211,12 +229,37 @@ export function stitchPolygonFeatures(features: MvtFeature[]): MvtFeature[] {
   }
   if (candidates.length === 0) return features;
 
-  const sortedVertices = pointIndex(vertices.values());
+  // The other polygons, by numbers: a third copy of a seam edge, and their vertices, which can
+  // lie inside a seam edge or split it, rule a seam out as the polygons that join would.
+  const byX = new Map<number, Set<number>>();
+  for (const [x, y] of candidatePoints.values()) {
+    let ys = byX.get(x);
+    if (!ys) byX.set(x, ys = new Set());
+    ys.add(y);
+  }
+  const isCandidate = (p: Pt) => byX.get(p[0])?.has(p[1]) ?? false;
+  const blocked = new Set<string>();
+  const otherVertices: Pt[] = [];
+  for (const ring of others) {
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length];
+      otherVertices.push(a);
+      if (isCandidate(a) && isCandidate(b)) blocked.add(edgeKey(pointKey(a), pointKey(b)));
+    }
+  }
+  if (blocked.size) candidates = candidates.filter(([a]) => !blocked.has(edgeKey(a.from, a.to)));
+
+  const sortedVertices = pointIndex([...vertices.values(), ...otherVertices]);
   const sortedCandidates = pointIndex(candidatePoints.values());
   const splitVertices = new Set<Pt>();
   for (const [edge] of occurrences.values()) {
     for (const vertex of interiorVertices(vertices.get(edge.from)!, vertices.get(edge.to)!, sortedCandidates)) {
       splitVertices.add(vertex);
+    }
+  }
+  for (const ring of others) {
+    for (let i = 0; i < ring.length; i++) {
+      for (const vertex of interiorVertices(ring[i], ring[(i + 1) % ring.length], sortedCandidates)) splitVertices.add(vertex);
     }
   }
 
@@ -277,9 +320,12 @@ export function stitchPolygonFeatures(features: MvtFeature[]): MvtFeature[] {
 // Only the opt-in stitching pass needs point objects. Keep the original
 // flat parts for unchanged features and flatten only the stitched output.
 export function stitchFlatFeatures(features: FlatMvtFeature[]): FlatMvtFeature[] {
+  const shared = sharedIdFeatures(features);
+  if (!shared.includes(true)) return features;
   const original = new Map<MvtFeature, FlatMvtFeature>();
-  const unpacked = features.map((feature): MvtFeature => {
-    const geometry = feature.type === MVT_LINESTRING || feature.type === MVT_POLYGON
+  // Features no other shares an ID with are passed through untouched, so they need no points.
+  const unpacked = features.map((feature, fi): MvtFeature => {
+    const geometry = shared[fi]
       ? feature.geometry.map((part) => Array.from({ length: part.length / 2 }, (_, i): Pt => [part[i * 2], part[i * 2 + 1]]))
       : [];
     const unpackedFeature = { ...feature, geometry };

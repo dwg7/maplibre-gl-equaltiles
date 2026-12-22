@@ -3,7 +3,7 @@
 // source tiles are read once from tiles.equaltiles.org and kept in BENCH_CACHE (default: a folder in
 // the system temp dir). PROFILE=mercator (or healpix) adds the functions that took the most time, by self time.
 // HASHES=<file> checks every tile against the hashes in that file (writes it when missing), to
-// show a faster build makes the same bytes.
+// show a faster build makes the same bytes. STITCH=1 turns on stitchFeatures for every bundle.
 // Usage: tsx scripts/bench-reproject.ts [runs]   (run on one CPU for comparable numbers)
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -107,7 +107,7 @@ for (const [vname, z, lng, lat] of views) {
     const mt = mercatorTiles(z, lng, lat, idx.maxOrder + 3), gt = gridTiles(z, lng, lat, idx.maxOrder + GRID_ZOOM_OFFSET);
     // ORDER_OFFSET=-0.5 picks orders as the HEALPix CRS does (rounded down); Mercator tiles only.
     const off = Number(process.env.ORDER_OFFSET ?? 0);
-    const fresh = () => new EqualTilesArchive(url, { ...options, orderOffset: off, index: idx, readTile: read });
+    const fresh = () => new EqualTilesArchive(url, { ...options, ...(process.env.STITCH === "1" ? { stitchFeatures: true } : {}), orderOffset: off, index: idx, readTile: read });
     // Fill the cache (network on the first run of the script).
     await Promise.all(mt.map(([a, b, c]) => fresh().mercatorTile(a, b, c)));
     const mu = usage();

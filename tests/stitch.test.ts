@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Pt } from "../src/clip.ts";
 import { EqualTilesArchive, decodeMvt, type ArchiveOptions } from "../src/archive.ts";
-import { encodeMvt, type MvtFeature } from "../src/mvt.ts";
+import { encodeMvt, type FlatMvtFeature, type MvtFeature } from "../src/mvt.ts";
 import { Protocol } from "../src/protocol.ts";
-import { stitchLineFeatures, stitchPolygonFeatures } from "../src/stitch.ts";
+import { sharedIdFeatures, stitchFlatFeatures, stitchLineFeatures, stitchPolygonFeatures } from "../src/stitch.ts";
 import { faceToMercator } from "../src/projected.ts";
 import { cellOf, lonLatToNest } from "../src/vendor/healpix.ts";
 
@@ -66,6 +66,21 @@ describe("stitchLineFeatures", () => {
       { ...a, geometry: [[[0, 0], [2, 0], [4, 0]]] },
       { ...a, geometry: remainder },
     ]);
+  });
+});
+
+describe("sharedIdFeatures (#7)", () => {
+  it("marks only lines and polygons whose safe ID another line or polygon has", () => {
+    const features = [
+      { type: 3, id: 1 }, { type: 2, id: 1 }, { type: 3, id: 2 }, { type: 1, id: 3 }, { type: 3, id: 3 },
+      { type: 3 }, { type: 3 }, { type: 3, id: 4, unsafeId: true as const }, { type: 3, id: 4 },
+    ];
+    expect(sharedIdFeatures(features)).toEqual([true, true, false, false, false, false, false, false, false]);
+  });
+
+  it("passes a layer with no shared ID through without unpacking it", () => {
+    const flat: FlatMvtFeature[] = [1, 2].map((id) => ({ id, type: 3, properties: {}, geometry: [Int32Array.of(0, 0, 4, 0, 4, 4)] }));
+    expect(stitchFlatFeatures(flat)).toBe(flat);
   });
 });
 

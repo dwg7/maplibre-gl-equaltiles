@@ -389,7 +389,8 @@ the Earth; fill this layer for the ocean, and keep the background for "outside".
   as outlines. Set `stitchFeatures: true` for a bundle to remove exactly matching cuts within each
   Mercator tile. A reversed edge shared by two matching single shells is removed only when the
   result is one ring with the same integer area. Lines with matching properties and IDs join at
-  exact endpoints of degree two. Holes, ambiguous junctions, and unmatched cuts stay in the output.
+  exact endpoints of degree two, keeping the direction of their fragments when those agree.
+  Features without IDs are never joined. Holes, ambiguous junctions, and unmatched cuts stay in the output.
 - Overview zooms of the OSM base bundle read every order-4 tile in view: a world view downloads
   about 10 MB once (with `overview.layers`, unused layers are still downloaded, then dropped).
 - Elevation bundles are read (see above), raster image bundles not yet.

@@ -35,6 +35,20 @@ describe("stitchLineFeatures", () => {
     }
   });
 
+  it("keeps the direction of consistently oriented fragments listed in any order (#5)", () => {
+    const west = line([[0, 0], [2, 0]]), middle = line([[2, 0], [4, 0]]), east = line([[4, 0], [6, 0]]);
+    const forward: Pt[] = [[0, 0], [2, 0], [4, 0], [6, 0]];
+    for (const features of [[middle, west], [east, middle, west], [middle, east, west], [east, west, middle]]) {
+      const [stitched] = stitchLineFeatures(features);
+      expect(stitched.geometry).toEqual([forward.slice(0, features.length + 1)]);
+    }
+  });
+
+  it("does not join features without IDs, even with equal tags (#6)", () => {
+    const features = [{ ...line([[0, 0], [2, 0]]), id: undefined }, { ...line([[2, 0], [4, 0]]), id: undefined }];
+    expect(stitchLineFeatures(features)).toBe(features);
+  });
+
   it("leaves degree-three vertices, closed lines and cycles unchanged", () => {
     const a = line([[0, 0], [2, 0]]), b = line([[2, 0], [4, 0]]);
     for (const features of [
@@ -77,6 +91,11 @@ describe("stitchPolygonFeatures", () => {
       const features = [left, candidate];
       expect(stitchPolygonFeatures(features)).toBe(features);
     }
+  });
+
+  it("does not merge features without IDs, such as terraced houses sharing a wall (#6)", () => {
+    const features = [{ ...left, id: undefined }, { ...right, id: undefined }];
+    expect(stitchPolygonFeatures(features)).toBe(features);
   });
 
   it("leaves shared edges with three occurrences and T-junctions unchanged", () => {

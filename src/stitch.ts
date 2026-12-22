@@ -10,7 +10,8 @@ function append<K, V>(map: Map<K, V[]>, key: K, value: V): void {
 }
 
 function sameAttributes(a: MvtFeature, b: MvtFeature): boolean {
-  if (a.unsafeId || b.unsafeId || a.id !== b.id) return false;
+  // Without IDs, equal tags do not make two features one (#6): terraced houses share walls.
+  if (a.id === undefined || b.id === undefined || a.unsafeId || b.unsafeId || a.id !== b.id) return false;
   const keys = Object.keys(a.properties);
   return keys.length === Object.keys(b.properties).length
     && keys.every((key) => Object.hasOwn(b.properties, key) && Object.is(a.properties[key], b.properties[key]));
@@ -56,9 +57,12 @@ export function stitchLineFeatures(features: MvtFeature[]): MvtFeature[] {
 
   const consumed = new Map<number, Set<number>>();
   const replacements = new Map<number, { part: number; feature: MvtFeature }[]>();
-  for (const start of lines) {
-    const [left, right] = start.links;
-    if (!!left === !!right) continue; // Only path ends; isolated parts and cycles have no end.
+  // Start each chain at a free start (side 0) where it has one, so fragments that agree on
+  // a direction keep it whatever order the cells list them in (#5).
+  const starts = lines.filter(({ links: [left, right] }) => !!left !== !!right); // Isolated parts and cycles have no end.
+  starts.sort((a, b) => (a.links[0] ? 1 : 0) - (b.links[0] ? 1 : 0)); // Stable: cell order otherwise.
+  for (const start of starts) {
+    const [left] = start.links;
     if (consumed.get(start.feature)?.has(start.part)) continue;
     const points: Pt[] = [];
     let first = start;

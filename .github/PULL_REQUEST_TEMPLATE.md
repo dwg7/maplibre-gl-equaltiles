@@ -11,5 +11,5 @@
 
 - [ ] Tests added or updated for changed behaviour
 - [ ] README updated for new or changed options
-- [ ] No code from GPL or other licenses incompatible with CC0 (see CONTRIBUTING.md)
+- [ ] No code from GPL or other licenses incompatible with the Unlicense (see CONTRIBUTING.md)
 - [ ] Privacy and security considered (PRIVACY.md, SECURITY.md)

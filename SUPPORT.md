@@ -2,7 +2,7 @@
 
 ## Getting help
 
-- Questions, bugs and feature requests: [GitHub issues](https://github.com/yuiseki/maplibre-gl-equaltiles/issues).
+- Questions, bugs and feature requests: [GitHub issues](https://github.com/dwg7/maplibre-gl-equaltiles/issues).
 - Vulnerabilities: [SECURITY.md](SECURITY.md).
 - How to use the plugin, its options and limits: the [README](README.md).
 

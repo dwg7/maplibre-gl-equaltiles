@@ -5,7 +5,7 @@
 | yuiseki | [@yuiseki](https://github.com/yuiseki) | Author and maintainer |
 
 Contributors who are not maintainers are listed by GitHub at
-<https://github.com/yuiseki/maplibre-gl-equaltiles/graphs/contributors>.
+<https://github.com/dwg7/maplibre-gl-equaltiles/graphs/contributors>.
 
 ## Responsibilities
 

@@ -4,9 +4,8 @@ This file maps maplibre-gl-equaltiles to the nine indicators of the
 [Digital Public Goods Standard](https://digitalpublicgoods.net/standard/), with the files that back
 each answer.
 
-Status: the project has not been nominated to the DPG registry yet. It lives in a personal
-repository and is planned to move to the dwg7 organisation of the UN Open GIS Initiative
-([GOVERNANCE.md](../GOVERNANCE.md)). It is a library and a demo site; it is not published to npm.
+Status: the project has not been nominated to the DPG registry yet. It belongs to the dwg7
+organisation of the UN Open GIS Initiative ([GOVERNANCE.md](../GOVERNANCE.md)). It is a library and a demo site; it is not published to npm.
 
 ## 1. Relevance to the Sustainable Development Goals
 
@@ -31,7 +30,7 @@ Open Source Initiative approves and the
 [DPGA license list](https://github.com/DPGAlliance/publicgoods-candidates/blob/main/help-center/licenses.md)
 lists for software. The project used CC0 1.0 before; the DPG Standard accepts only OSI-approved
 licenses for software, and CC0 is not one of them. Like CC0, the Unlicense names no copyright
-holder, which suits the planned move to dwg7 ([GOVERNANCE.md](../GOVERNANCE.md)).
+holder, which suits dwg7, an organisation with no legal entity ([GOVERNANCE.md](../GOVERNANCE.md)).
 
 The vendored HEALPix code from EqualTiles is MIT
 ([src/vendor/LICENSE](../src/vendor/LICENSE)). All runtime dependencies are open source: `pmtiles`,
@@ -40,7 +39,7 @@ The vendored HEALPix code from EqualTiles is MIT
 ## 3. Clear ownership
 
 The owner and maintainers are named in [GOVERNANCE.md](../GOVERNANCE.md) and
-[MAINTAINERS.md](../MAINTAINERS.md), with the planned transfer to dwg7.
+[MAINTAINERS.md](../MAINTAINERS.md): the dwg7 organisation owns the repository.
 
 ## 4. Platform independence
 
@@ -52,7 +51,7 @@ static web server that answers HTTP range requests. Every dependency is open sou
 
 - [README.md](../README.md): what the plugin does, usage, every option, limits, and how to develop.
 - [CONTRIBUTING.md](../CONTRIBUTING.md), [SUPPORT.md](../SUPPORT.md), [SECURITY.md](../SECURITY.md).
-- The live demo: <https://yuiseki.github.io/maplibre-gl-equaltiles/>.
+- The live demo: <https://dwg7.unopengis.org/maplibre-gl-equaltiles/>.
 
 ## 6. Mechanism for extracting data and content
 

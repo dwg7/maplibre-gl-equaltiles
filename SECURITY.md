@@ -3,7 +3,7 @@
 ## Reporting a vulnerability
 
 Do not open a public issue. Report it privately through GitHub:
-<https://github.com/yuiseki/maplibre-gl-equaltiles/security/advisories/new>
+<https://github.com/dwg7/maplibre-gl-equaltiles/security/advisories/new>
 ("Report a vulnerability" on the Security tab).
 
 Include what an attacker can do, how to reproduce it, and the commit you tested.

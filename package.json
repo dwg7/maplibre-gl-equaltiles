@@ -53,7 +53,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/yuiseki/maplibre-gl-equaltiles.git"
+    "url": "git+https://github.com/dwg7/maplibre-gl-equaltiles.git"
   },
   "author": "yuiseki"
 }

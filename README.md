@@ -2,9 +2,9 @@
 
 Show [EqualTiles](https://equaltiles.org) in [MapLibre GL JS](https://maplibre.org/).
 
-Demo: <https://yuiseki.github.io/maplibre-gl-equaltiles/> (Mt Fuji in 3D:
-[#12.2/35.345/138.735/-25/72](https://yuiseki.github.io/maplibre-gl-equaltiles/#12.2/35.345/138.735/-25/72);
-the HEALPix projection itself: [healpix.html](https://yuiseki.github.io/maplibre-gl-equaltiles/healpix.html)).
+Demo: <https://dwg7.unopengis.org/maplibre-gl-equaltiles/> (Mt Fuji in 3D:
+[#12.2/35.345/138.735/-25/72](https://dwg7.unopengis.org/maplibre-gl-equaltiles/#12.2/35.345/138.735/-25/72);
+the HEALPix projection itself: [healpix.html](https://dwg7.unopengis.org/maplibre-gl-equaltiles/healpix.html)).
 
 EqualTiles cuts the globe with the HEALPix grid: every tile at a level has the same area, and the
 tiles are packed into one PMTiles archive per HEALPix base face. MapLibre draws Web Mercator tiles.
@@ -105,7 +105,7 @@ of the grid (one EqualTiles elevation tile each, turned upside down, as a raster
 plane; building bundles are drawn from `minZoom` on (a grid zoom here: tiles above order 12 merge
 the order-12 tiles under them, as Mercator tiles do); bundles load in turn by `priority`, nearest
 the screen centre first, and zoom-outs are prefetched. The example
-([healpix.html](https://yuiseki.github.io/maplibre-gl-equaltiles/healpix.html)) draws buildings
+([healpix.html](https://dwg7.unopengis.org/maplibre-gl-equaltiles/healpix.html)) draws buildings
 from grid z13, the elevation bundle with 3D terrain, and links to the Mercator page with the same
 view: a grid zoom is about the Mercator zoom plus log2(8 face widths / (equator × cos lat)), 0.68
 in Tokyo, and north points 45° to the right of "up" in the equatorial zone (|lat| < 41.8°), where
@@ -419,7 +419,7 @@ Every push to `main` runs the tests and publishes `dist-example/` to GitHub Page
 
 ## Project documents
 
-- [GOVERNANCE.md](GOVERNANCE.md): ownership, decisions, and the planned move to dwg7
+- [GOVERNANCE.md](GOVERNANCE.md): ownership by dwg7, decisions, and releases
 - [MAINTAINERS.md](MAINTAINERS.md)
 - [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
 - [SECURITY.md](SECURITY.md): report vulnerabilities privately

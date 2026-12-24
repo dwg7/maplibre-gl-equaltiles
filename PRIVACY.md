@@ -13,7 +13,7 @@ about them.
 
 ## The demo site
 
-The demo (<https://yuiseki.github.io/maplibre-gl-equaltiles/>) is served by GitHub Pages and has no
+The demo (<https://dwg7.unopengis.org/maplibre-gl-equaltiles/>) is served by GitHub Pages and has no
 analytics. By default it loads from these hosts:
 
 | Host | What |

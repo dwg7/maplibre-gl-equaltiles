@@ -33,8 +33,8 @@ Keep a pull request to one change. Commit messages and pull requests are in Engl
 
 ## License of contributions
 
-The project is dedicated to the public domain under CC0 1.0 ([LICENSE](LICENSE)). By opening a
-pull request you agree that your contribution is released under CC0 1.0 too. Do not submit code
+The project is released into the public domain under the Unlicense ([LICENSE](LICENSE)). By
+opening a pull request you agree that your contribution is released under the Unlicense too. Do not submit code
 you cannot release so, such as code copied from projects under GPL or other incompatible licenses.
 
 ## Conduct

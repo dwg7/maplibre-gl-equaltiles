@@ -430,6 +430,6 @@ Every push to `main` runs the tests and publishes `dist-example/` to GitHub Page
 
 ## License
 
-CC0 1.0 Universal ([`LICENSE`](LICENSE)), except the vendored files below. `src/vendor/healpix.ts` and `tests/fixtures/healpix-healpy.json` come
+The Unlicense ([`LICENSE`](LICENSE)), except the vendored files below. `src/vendor/healpix.ts` and `tests/fixtures/healpix-healpy.json` come
 from EqualTiles, MIT, Copyright (c) 2026 Kenji Yoshida ([`src/vendor/LICENSE`](src/vendor/LICENSE)). Data shown with this plugin keeps the license of its source; the OSM bundles are
 © OpenStreetMap contributors, ODbL.

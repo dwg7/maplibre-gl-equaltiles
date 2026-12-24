@@ -26,14 +26,12 @@ The project's own reading of the goals it serves:
 
 ## 2. Use of approved open licenses
 
-The code is dedicated to the public domain under CC0 1.0 Universal ([LICENSE](../LICENSE)).
-
-Open gap: for software, the DPG Standard accepts only licenses approved by the Open Source
-Initiative, and CC0 is not one of them. The
+The code is released into the public domain under the Unlicense ([LICENSE](../LICENSE)), which the
+Open Source Initiative approves and the
 [DPGA license list](https://github.com/DPGAlliance/publicgoods-candidates/blob/main/help-center/licenses.md)
-has CC0 under content and data, not under software. Its software list does include public-domain
-style licenses, such as the Unlicense, 0BSD and MIT-0. This indicator is not met until the license
-question is settled.
+lists for software. The project used CC0 1.0 before; the DPG Standard accepts only OSI-approved
+licenses for software, and CC0 is not one of them. Like CC0, the Unlicense names no copyright
+holder, which suits the planned move to dwg7 ([GOVERNANCE.md](../GOVERNANCE.md)).
 
 The vendored HEALPix code from EqualTiles is MIT
 ([src/vendor/LICENSE](../src/vendor/LICENSE)). All runtime dependencies are open source: `pmtiles`,

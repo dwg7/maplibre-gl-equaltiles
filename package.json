@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Show EqualTiles (equal-area HEALPix map tiles) in MapLibre GL JS",
   "type": "module",
-  "license": "CC0-1.0",
+  "license": "Unlicense",
   "keywords": [
     "maplibre",
     "maplibre-gl",

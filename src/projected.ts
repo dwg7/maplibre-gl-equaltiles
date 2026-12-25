@@ -141,12 +141,17 @@ export function projectTile(source: SourceLayer[] | FlatLayer[], order: number, 
   const ax = m[0], ay = m[1];
   const face = cell.face, ix = cell.ix, iy = cell.iy, invN = 1 / n;
   const jrll = JRLL[face], jpll = JPLL[face], eq = face >= 4 && face < 8;
+  // A pole is a corner of the tiles around it: (E, E) of the last tile of faces 0-3, (0, 0) of the first
+  // tile of faces 8-11. It has no longitude of its own, so a line or ring gets it twice, at the
+  // longitudes of the vertices before and after it (on the map, a stretch of the top or bottom edge).
+  const northPole = face < 4 && ix === n - 1 && iy === n - 1, southPole = face >= 8 && ix === 0 && iy === 0;
   let vertices = 0, minX = Infinity, maxX = -Infinity;
   const out: ProjectedLayer[] = [];
   for (const layer of layers) {
     if (keep && !keep(layer.name)) continue;
     const E = layer.extent, invE = 1 / E, src = layer.coords, ps = layer.partStart, fs = layer.featureStart;
     const nFeatures = layer.features.length;
+    const pole = northPole ? E : southPole ? 0 : NaN; // both coordinates of the pole; NaN equals nothing
     // First pass: how many parts and vertices come out.
     let np = 0, nv = 0;
     for (let fi = 0; fi < nFeatures; fi++) {
@@ -160,6 +165,7 @@ export function projectTile(source: SourceLayer[] | FlatLayer[], order: number, 
         const len = closed && rawLen > 1 && src[b << 1] === src[(b + rawLen - 1) << 1] && src[(b << 1) + 1] === src[((b + rawLen - 1) << 1) + 1] ? rawLen - 1 : rawLen;
         np++; nv += len;
         const segs = closed ? len : len - 1;
+        if (northPole || southPole) for (let i = closed ? 0 : 1; i < segs; i++) if (src[(b + i) << 1] === pole && src[((b + i) << 1) + 1] === pole) nv++;
         for (let i = 0; i < segs; i++) {
           const i2 = (b + i) << 1, j2 = (b + (i + 1 === len ? 0 : i + 1)) << 1;
           const dx = Math.abs(src[j2] - src[i2]), dy = Math.abs(src[j2 + 1] - src[i2 + 1]);
@@ -170,7 +176,7 @@ export function projectTile(source: SourceLayer[] | FlatLayer[], order: number, 
     const features: ProjectedLayer["features"] = [];
     const featureStart = new Uint32Array(nFeatures + 1), partStart = new Uint32Array(np + 1);
     const coords = new Float32Array(2 * nv), bbox = new Float32Array(4 * np), outer = new Uint8Array(np);
-    let w = 0, q = 0, prevX = ax;
+    let w = 0, q = 0, prevX = ax, polePhi = 0;
     const put = (sx: number, sy: number) => {
       const fx = (ix + sx * invE) * invN, fy = (iy + sy * invE) * invN;
       const jr = jrll - fx - fy;
@@ -181,7 +187,7 @@ export function projectTile(source: SourceLayer[] | FlatLayer[], order: number, 
       let tmp = jpll * nr + fx - fy;
       if (tmp < 0) tmp += 8 * nr;
       if (tmp >= 8 * nr) tmp -= 8 * nr;
-      const phi = nr < 1e-15 ? 0 : PI_4 * tmp / nr;
+      const phi = nr < 1e-15 ? polePhi : PI_4 * tmp / nr;
       let mx = phi * INV_2PI + 0.5;
       if (mx >= 1) mx -= 1;
       if (authalic) z = geodeticSin(z, lat); // as faceToMercator
@@ -191,6 +197,14 @@ export function projectTile(source: SourceLayer[] | FlatLayer[], order: number, 
       prevX = mx;
       coords[w] = (mx - ax) * n; coords[w + 1] = (my - ay) * n;
       w += 2;
+    };
+    /** Longitude (radians) of the nearest vertex off the pole, going from vertex i of a part by `step`; else the tile centre's. */
+    const phiBeside = (b: number, len: number, i: number, step: 1 | -1): number => {
+      for (let k = 1; k < len; k++) {
+        const v2 = (b + (i + step * k + len) % len) << 1;
+        if (src[v2] !== pole || src[v2 + 1] !== pole) return xyfToLoc(face, (ix + src[v2] * invE) * invN, (iy + src[v2 + 1] * invE) * invN, zphi)[1];
+      }
+      return (ax - 0.5) / INV_2PI;
     };
     const closePart = (from: number) => {
       let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
@@ -227,7 +241,11 @@ export function projectTile(source: SourceLayer[] | FlatLayer[], order: number, 
         for (let i = 0; i < len; i++) {
           const i2 = (b + i) << 1;
           const vx = src[i2], vy = src[i2 + 1];
-          put(vx, vy);
+          if (vx === pole && vy === pole) {
+            if (closed || i > 0) { polePhi = phiBeside(b, len, i, -1); put(vx, vy); }
+            if (closed || i < len - 1 || len === 1) { polePhi = phiBeside(b, len, i, 1); put(vx, vy); }
+            polePhi = 0;
+          } else put(vx, vy);
           if (closed) {
             const k2 = (b + (i === 0 ? len - 1 : i - 1)) << 1;
             area += (src[k2] - vx) * (vy + src[k2 + 1]);

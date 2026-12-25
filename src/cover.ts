@@ -18,6 +18,26 @@ export function chooseOrder(z: number, lat: number, minOrder: number, maxOrder: 
   return Math.max(minOrder, Math.min(maxOrder, k));
 }
 
+/** The orders a vector bundle holds, as its index.json tells (`levels.step` missing: every order). */
+export interface HeldOrders {
+  minOrder: number;
+  maxOrder: number;
+  levels?: { step?: number };
+}
+
+/**
+ * The finest order the bundle holds that is no finer than `order` (its coarsest one when there is
+ * none), or with `up` the coarsest one that is no coarser (its finest one when there is none).
+ * A bundle with `levels.step` N holds minOrder, minOrder + N, ... up to maxOrder. A step that is not
+ * an integer above 1 means every order, and `order` comes back as it is.
+ */
+export function heldOrder(order: number, held: HeldOrders, up = false): number {
+  const step = held.levels?.step;
+  if (typeof step !== "number" || !Number.isInteger(step) || step <= 1) return order;
+  const n = (order - held.minOrder) / step, last = Math.floor((held.maxOrder - held.minOrder) / step);
+  return held.minOrder + step * Math.max(0, Math.min(last, up ? Math.ceil(n) : Math.floor(n)));
+}
+
 /** Points per edge used to trace a HEALPix tile outline (its edges are curves in lon/lat). */
 const STEP = 8;
 

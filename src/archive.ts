@@ -5,7 +5,7 @@ import { BatchReader } from "./batch-reader.js";
 import { decodeTile } from "@maplibre/mlt";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
-import { chooseOrder, coverBounds } from "./cover.js";
+import { chooseOrder, coverBounds, heldOrder } from "./cover.js";
 import { tileBounds, type LonLatBounds } from "./mercator.js";
 import { encodeMvt, type EncodableLayer, type FlatMvtFeature, type MvtFeature, type MvtLayer } from "./mvt.js";
 import { Pairs, clipLineFlat, clipRingFlat, ringAreaFlat } from "./flatgeom.js";
@@ -28,6 +28,11 @@ export interface EqualTilesIndex {
   kind?: string;
   minOrder: number;
   maxOrder: number;
+  /**
+   * Vector bundles that skip orders: they hold minOrder, minOrder + step, ... up to maxOrder. Not in
+   * SPEC.md yet; this follows the published catalogs.
+   */
+  levels?: { step?: number };
   extent?: number;
   faces: { face: number; file: string; tiles?: number; bytes?: number }[];
   /** Elevation bundles: tiles from this order down hold differences from the parent. */
@@ -60,14 +65,16 @@ export interface ArchiveOptions {
   /**
    * Deepest order that holds each layer, for bundles that stop a layer early. Deeper zooms take
    * that layer from the coarser tiles. The OSM base bundle has `earth` only up to order 9:
-   * `{ earth: 9 }`. Layers not listed are read at the chosen order.
+   * `{ earth: 9 }`. Layers not listed are read at the chosen order. In a bundle that skips orders,
+   * an order it does not hold counts as the next coarser one it holds.
    */
   layerMaxOrder?: Record<string, number>;
   /**
    * Shallowest HEALPix order that holds each layer (the plus bundle keeps landuse at orders 6-10).
    * At zooms whose order is coarser, the layer is read from tiles of that order, merged, and only
    * its large polygons are kept (`floorMinArea`). Skipped where that needs more than `floorMaxTiles`
-   * tiles.
+   * tiles. In a bundle that skips orders, an order it does not hold counts as the next finer one it
+   * holds (the coarser ones do not have the layer).
    */
   layerMinOrder?: Record<string, number>;
   /** Most tiles read for a layerMinOrder layer in one Mercator tile. Default 64. */
@@ -375,7 +382,7 @@ export class EqualTilesArchive {
   }
 
   private orderFor(z: number, b: LonLatBounds, idx: EqualTilesIndex, orderOffset = this.opts.orderOffset): number {
-    return chooseOrder(z, (b.north + b.south) / 2, idx.minOrder, idx.maxOrder, orderOffset);
+    return heldOrder(chooseOrder(z, (b.north + b.south) / 2, idx.minOrder, idx.maxOrder, orderOffset), idx);
   }
 
   /** Wait for the shared index without keeping an aborted caller waiting for the network. */
@@ -471,14 +478,16 @@ export class EqualTilesArchive {
     if (!overview && !below && tiles.length > this.opts.maxSourceTiles) return new Uint8Array(0);
     // Layers capped below the chosen order are read from coarser tiles.
     const capped = new Map<number, Set<string>>();
-    for (const [name, max] of Object.entries(this.layerMaxOrder)) {
+    for (const [name, deepest] of Object.entries(this.layerMaxOrder)) {
+      const max = heldOrder(deepest, idx);
       if (max >= order) continue;
       if (!capped.has(max)) capped.set(max, new Set());
       capped.get(max)!.add(name);
     }
     // Layers that start below the chosen order ("floor" layers) are read from finer tiles.
     const floored = new Map<number, Set<string>>();
-    for (const [name, min] of Object.entries(this.layerMinOrder)) {
+    for (const [name, shallowest] of Object.entries(this.layerMinOrder)) {
+      const min = heldOrder(shallowest, idx, true);
       if (min <= order) continue;
       if (!floored.has(min)) floored.set(min, new Set());
       floored.get(min)!.add(name);
@@ -519,6 +528,25 @@ export class EqualTilesArchive {
       if (features.length) output.push({ name, extent: this.opts.extent, features });
     }
     return encodeMvt(output);
+  }
+
+  /**
+   * The layers of a tile whose order the bundle does not hold: its part of the tile above it at order
+   * `held`, enlarged and clipped (with `wholeFeatures`, also what reaches in from that tile's
+   * neighbours on the same face).
+   */
+  private async cutFromHeld(t: { face: number; order: number; ix: number; iy: number }, held: number, signal?: AbortSignal): Promise<FlatMvtLayer[]> {
+    const s = 2 ** (t.order - held), n = 2 ** held, px = Math.floor(t.ix / s), py = Math.floor(t.iy / s);
+    const r = this.opts.wholeFeatures ? 1 : 0, jobs: Promise<{ dx: number; dy: number; tile: FlippedTile | null }>[] = [];
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      const ix = px + dx, iy = py + dy;
+      if (ix < 0 || iy < 0 || ix >= n || iy >= n) continue;
+      jobs.push(this.flippedTile(t.face, held, ix, iy).then((tile) => ({ dx, dy, tile })));
+    }
+    const parts = await Promise.all(jobs);
+    signal?.throwIfAborted();
+    // Rows count down in the tile (y-down), up on the face.
+    return cutCell(parts, s, t.ix - px * s, s - 1 - (t.iy - py * s), this.opts.buffer);
   }
 
   /**
@@ -575,7 +603,10 @@ export class EqualTilesArchive {
       const t = gridToTile(z, x, y);
       if (!t) return new Uint8Array(0);
       let layers: EncodableLayer[];
-      if (!this.opts.wholeFeatures) {
+      const held = heldOrder(t.order, idx);
+      if (held < t.order) {
+        layers = await this.cutFromHeld(t, held, signal);
+      } else if (!this.opts.wholeFeatures) {
         const raw = await this.readTile(t.face, t.order, t.ix, t.iy);
         signal?.throwIfAborted();
         layers = raw ? flipFlatLayers(decodeFlat(raw)) : [];
@@ -796,6 +827,63 @@ function gatherNeighbours(parts: { dx: number; dy: number; tile: FlippedTile | n
     }
   }
   return [...out.values()].filter((l) => l.features.length);
+}
+
+/**
+ * Cell (col, row) of the s x s cells of a tile (row down), enlarged to a whole tile and clipped to it
+ * plus `buffer`. `parts` holds the tile (dx = dy = 0) and any same-face neighbours (y up). Points
+ * come from the tile only, each in exactly one cell: one on the tile's far edge goes to the last.
+ */
+function cutCell(parts: { dx: number; dy: number; tile: FlippedTile | null }[], s: number, col: number, row: number, buffer: number): FlatMvtLayer[] {
+  const out = new Map<string, FlatMvtLayer>();
+  for (const p of parts) {
+    if (!p.tile) continue;
+    for (let li = 0; li < p.tile.layers.length; li++) {
+      const l = p.tile.layers[li], bb = p.tile.bboxes[li], E = l.extent, min = -buffer, max = E + buffer;
+      const ox = (p.dx * s - col) * E, oy = (-p.dy * s - row) * E;
+      const cell = (v: number) => Math.max(0, Math.min(s - 1, Math.floor((v * s) / E)));
+      const enlarge = (part: ArrayLike<number>) => {
+        gatherShiftBuf.ensure(part.length >> 1);
+        const a = gatherShiftBuf.a;
+        for (let i = 0; i < part.length; i += 2) { a[i] = part[i] * s + ox; a[i + 1] = part[i + 1] * s + oy; }
+        gatherShiftBuf.n = part.length >> 1;
+      };
+      const features: FlatMvtFeature[] = [];
+      for (let fi = 0; fi < l.features.length; fi++) {
+        const f = l.features[fi], bo = fi << 2, geometry: Int32Array[] = [];
+        if (f.type === 1) {
+          if (p.dx || p.dy) continue;
+          for (const part of f.geometry) {
+            if (cell(part[0]) === col && cell(part[1]) === row) geometry.push(Int32Array.of(part[0] * s + ox, part[1] * s + oy));
+          }
+        } else if (bb[bo + 2] * s + ox < min || bb[bo] * s + ox > max || bb[bo + 3] * s + oy < min || bb[bo + 1] * s + oy > max) {
+          continue;
+        } else if (f.type === 2) {
+          for (const part of f.geometry) {
+            enlarge(part);
+            clipLineFlat(gatherShiftBuf, min, max, (piece) => { if (piece.n > 1) geometry.push(roundPairsToInt32(piece)); });
+          }
+        } else {
+          // Rings in order: outer (positive area), then its holes. A hole whose outer ring is gone goes too.
+          let outerKept = false;
+          for (const part of f.geometry) {
+            enlarge(part);
+            const isOuter = ringAreaFlat(gatherShiftBuf) > 0;
+            if (!isOuter && !outerKept) continue;
+            const clipped = clipRingFlat(gatherShiftBuf, min, max), kept = clipped.n >= 3;
+            if (isOuter) outerKept = kept;
+            if (kept) geometry.push(roundPairsToInt32(clipped));
+          }
+        }
+        if (geometry.length) features.push({ ...f, geometry });
+      }
+      if (!features.length) continue;
+      const o = out.get(l.name);
+      if (o) o.features.push(...features);
+      else out.set(l.name, { name: l.name, extent: E, features });
+    }
+  }
+  return [...out.values()];
 }
 
 /**

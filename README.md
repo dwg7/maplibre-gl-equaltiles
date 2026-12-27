@@ -126,11 +126,11 @@ The tiles are drawn as they are, so the map cannot undo it.
 
 | Option | Default | Meaning |
 |---|---|---|
-| `layerMaxOrder` | `{}` | Deepest HEALPix order that holds each layer. A bundle may stop storing a layer at some order and expect readers to take it from the parent tiles; deeper zooms then read that layer from the coarser tiles. |
+| `layerMaxOrder` | `{}` | Deepest HEALPix order that holds each layer. A bundle may stop storing a layer at some order and expect readers to take it from the parent tiles; deeper zooms then read that layer from the coarser tiles. If the bundle [skips](#bundles-that-skip-orders) that order, the next coarser order it holds is read. |
 | `orderOffset` | `-0.5` | Shift the HEALPix order used for each zoom. The default rounds down, as the HEALPix page does; `0` rounds to the nearest (on half the zooms one order finer, 4x the tiles), `+1` reads tiles twice as fine again. Fractional values are supported. The example takes `?orderoffset=`. |
 | `overview` | `{ minZoom: 0 }` | Zooms below the bundle's own range (Mercator z < minOrder + 2, HEALPix grid z < minOrder + 3) are built from the coarsest order by merging many tiles. `layers` keeps only those layers there (for the OSM base bundle, `["earth"]` keeps the world view light). `false` leaves those zooms empty, except Mercator z = minOrder + 1, drawn straight from the coarsest tiles. Bundles that start finer than order 6 (the building bundles start at 12) never get an overview. |
 | `wholeFeatures` | `false` | The bundle keeps each feature whole in the tile that holds its centroid, so features reach into neighbouring tiles. Each output tile then also reads the neighbours and clips what reaches in. Set it for the building bundles. |
-| `layerMinOrder` | `{}` | Shallowest order that holds each layer. Coarser zooms read the layer from that order, merged, keeping polygons of at least `floorMinArea` square pixels (default 36), and skip it past `floorMaxTiles` tiles (default 64). |
+| `layerMinOrder` | `{}` | Shallowest order that holds each layer. Coarser zooms read the layer from that order, merged, keeping polygons of at least `floorMinArea` square pixels (default 36), and skip it past `floorMaxTiles` tiles (default 64). If the bundle [skips](#bundles-that-skip-orders) that order, the next finer order it holds is read. |
 | `minZoom` | unset | Draw a bundle without an overview from this Mercator zoom on, below its own range too (for the building bundles, `12` instead of 13). Those zooms read the coarsest order, at most `floorMaxTiles` tiles, and keep polygons of at least `floorMinArea` square pixels, unmerged. |
 | `priority` | `0` | Order among bundles (set it per bundle in `bundles`): a bundle's tiles start only when no bundle with a smaller number has tiles waiting or downloading. See "Loading bundles in turn". |
 | `center` | unset | The screen centre, `() => map.getCenter().toArray()`: waiting tiles then start nearest the centre first, by distance on the ground across zooms. |
@@ -274,6 +274,20 @@ A HEALPix tile of order k is about sqrt(π/3)/2^k Earth radii wide; a Mercator t
 2π·cos(lat)/2^z wide. The plugin picks the k that makes them the same size, about z − 2.6 at the
 equator, rounded down (`orderOffset`), clamped to the bundle's `minOrder`..`maxOrder`. The tiles that overlap a Mercator tile
 are found by walking HEALPix neighbours from the tile under its centre (usually 4 to 14 tiles).
+
+### Bundles that skip orders
+
+Some vector bundles do not hold every order. Their `index.json` has `levels: { "step": N }`, and they
+hold only `minOrder`, `minOrder + N`, `minOrder + 2N`, ... up to `maxOrder`. The SPEC does not describe
+`levels` yet: the plugin follows the published catalogs, such as
+`https://huggingface.co/datasets/KenjiYoshida/equaltiles-osm-mlt/resolve/main` (step 2, orders 0, 2, ... 12).
+
+When the bundle does not hold the order that fits the zoom, the plugin reads the finest order it holds
+that is coarser. The map is then drawn with less detail at those zooms, not left empty. In native mode,
+the plugin cuts the grid tile out of that coarser tile and enlarges it. No option is needed. A `step`
+that is not a positive integer is ignored.
+
+### Changing the offset later
 
 To override the order offset for one bundle after construction, use
 `protocol.setOrderOffset(bundleUrl, offset)`. Pass the bundle URL without the `equaltiles://`

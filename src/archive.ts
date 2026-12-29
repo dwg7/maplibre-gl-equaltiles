@@ -35,8 +35,10 @@ export interface EqualTilesIndex {
   levels?: { step?: number };
   extent?: number;
   faces: { face: number; file: string; tiles?: number; bytes?: number }[];
-  /** Elevation bundles: tiles from this order down hold differences from the parent. */
+  /** Elevation bundles: orders finer than this hold differences from an ancestor. Default minOrder. */
   rootOrder?: number;
+  /** Elevation bundles: the distance between held orders finer than rootOrder. Default 1. */
+  orderStep?: number;
   /** Elevation and raster bundles: tile width in pixels. */
   width?: number;
   /** Latitude z is taken on (SPEC section 2): "authalic", or "geodetic" when missing. */

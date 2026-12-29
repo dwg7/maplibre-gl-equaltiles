@@ -223,23 +223,36 @@ const dem = "equaltiles://https://tiles.equaltiles.org/dem-world";
 Two sources for the same bundle, as MapLibre recommends for hill shading plus terrain, cost no
 extra work: the plugin builds each tile once.
 
-The format (`hpxd`) is described on the data set card of `KenjiYoshida/equaltiles-dem`: from
-Norder 3 down a tile keeps only its difference from the parent stretched 2x, in steps of
-2·tol + 1 metres. So a tile is decoded from Norder 2 down; the plugin asks for a tile and all its
-ancestors at once, then decodes top-down and keeps the decoded tiles. Each Mercator tile reads the
-order whose pixels are about as fine as its own (`demOrderFor`): by default the one just coarser,
-with pixels up to twice as wide as the screen's (`dem: { orderOffset: -1 }`; `0` takes the one
-just finer, about 4x the data). Where that order is missing (the sea past Norder 5, everywhere
-but Japan past Norder 9) the finest ancestor stands in. The example takes `?demorderoffset=`.
+The format (`hpxd`, upstream
+[HPXD.md](https://github.com/kenjiyoshidahome2026-bit/equaltiles/blob/main/HPXD.md)) stores a tile as
+its difference from a coarser tile. All four versions are read, and a bundle may mix them:
 
-Details checked against the live data, beyond the card:
+| version | height step | predicted from | residuals |
+|---|---|---|---|
+| 1, 2 | 1 m or 1/`div` m | the parent | varints |
+| 3 | 2^e m | the tile `orderStep` orders up | varints |
+| 4 | 2^e m | the tile `orderStep` orders up | range coder |
+
+A bundle holds every order up to `rootOrder`, then every `orderStep`-th one. So a tile is decoded
+from `rootOrder` down; the plugin asks for a tile and all its ancestors at once, then decodes
+top-down and keeps the decoded tiles. Each Mercator tile reads the order whose pixels are about as
+fine as its own (`demOrderFor`): by default the one just coarser, with pixels up to twice as wide as
+the screen's (`dem: { orderOffset: -1 }`; `0` takes the one just finer, about 4x the data). Where
+that order is missing or not held, the nearest coarser held tile is stretched. The example takes
+`?demorderoffset=`.
+
+In version 4, decoding one 512 px tile of
+`https://huggingface.co/datasets/KenjiYoshida/equaltiles-dem/resolve/main` took 22 to 66 ms in
+Node on a desktop PC (three tiles over Japan).
+
+Details of versions 1 and 2, checked against live data:
 
 - The 2x stretch aligns pixel centres (child pixel c of a quadrant sits at parent pixel
   W/2·(c&1) + c/2 − 0.25). The other reading gives a stair pattern and puts the top of Mt Fuji
   at 3583 m instead of 3771 m.
 - A parent pixel without a value makes the prediction 0 (coastal pixels then decode to
   about 0 m).
-- Japan has a Norder 10 (from GSI DEM10B) in version 2 of the format: the header has one more
+- `dem-world` has a Norder 10 over Japan (from GSI DEM10B) in version 2: the header has one more
   byte, `div` (4), and heights are in steps of (2·tol + 1) / div metres, with the prediction
   rounded to 1/div. The top of Mt Fuji then decodes to 3773 m.
 

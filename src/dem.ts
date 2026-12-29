@@ -2,14 +2,15 @@ import type { EqualTilesIndex, RawTileReader } from "./archive.js";
 import { gridToTile } from "./healpix-crs.js";
 import { encodePng } from "./png.js";
 import { authalicZ, latitudeOf } from "./latitude.js";
+import { decodeHpxDemDiff, hpxDemDiffV3, hpxDemDiffWidth, hpxUpsampleSub } from "./vendor/hpxd.js";
 
 /**
- * EqualTiles elevation (`hpxd`): each tile from Norder 3 down keeps only its difference from the
- * parent, stretched 2x. Format as described on the KenjiYoshida/equaltiles-dem data set card.
+ * EqualTiles elevation (`hpxd`, upstream HPXD.md): a tile from the order below `rootOrder` down
+ * keeps only its difference from an ancestor, stretched. Held orders are every order up to
+ * `rootOrder`, then every `orderStep`-th one.
  *
- * Inflated bytes: "HD", version, flags (bit 0: a mask follows), tol (u8), width (u16 LE),
- * [version 2: div (u8)], [mask: width²/8 bytes, row-major, low bit first, 1 = valid],
- * then one zigzag varint per valid pixel.
+ * Versions 1 and 2 (one zigzag varint per valid pixel, predicted from the parent) are decoded here;
+ * versions 3 and 4 (predicted from the ancestor `gap` orders up) by the vendored upstream codec.
  */
 
 export interface HpxdTile {
@@ -341,6 +342,29 @@ export function demOrderFor(z: number, y: number, tileSize: number, width: numbe
   return Math.max(0, Math.min(maxOrder, Math.ceil(Math.log2(ratio) + offset - 1e-9)));
 }
 
+/**
+ * A version 3 or 4 tile on top of its ancestor `gap` orders up (null: not predicted). Returns the
+ * heights to draw and the validity: invalid pixels get the stretched ancestor, or 0 without one.
+ */
+function decodeFromAncestor(bytes: Uint8Array, ancestor: Grid | null, ix: number, iy: number): { width: number; fill: Float32Array; valid: Uint8Array | null } {
+  const { unit, gap } = hpxDemDiffV3(bytes)!;
+  const W = hpxDemDiffWidth(bytes);
+  // Which of the ancestor's 4^gap sub-squares this tile is: NESTED, ix on the even bits.
+  let sub = 0;
+  for (let b = 0; b < gap; b++) sub |= (((ix >> b) & 1) << (2 * b)) | (((iy >> b) & 1) << (2 * b + 1));
+  // The encoder predicted from the decoded heights, where pixels without a value are NaN.
+  const exact = ancestor && (ancestor.valid ? ancestor.fill.map((h, i) => (ancestor.valid![i] ? h : NaN)) : ancestor.fill);
+  const fill = decodeHpxDemDiff(bytes, exact && hpxUpsampleSub(exact, sub, gap, W, unit));
+  if (!(bytes[3] & 1)) return { width: W, fill, valid: null };
+  const valid = new Uint8Array(W * W);
+  const stretched = ancestor && hpxUpsampleSub(ancestor.fill, sub, gap, W, unit);
+  for (let i = 0; i < fill.length; i++) {
+    if (fill[i] === fill[i]) valid[i] = 1;
+    else fill[i] = stretched ? stretched[i] : 0;
+  }
+  return { width: W, fill, valid };
+}
+
 export type DemIndex = EqualTilesIndex;
 
 export interface DemOptions {
@@ -393,14 +417,23 @@ export class DemArchive {
     if (hit) { this.grids.delete(key); this.grids.set(key, hit); return hit; }
     const p = (async (): Promise<Grid | null> => {
       const idx = await this.index;
-      const root = idx.rootOrder ?? 2;
+      const root = idx.rootOrder ?? idx.minOrder;
+      const step = idx.orderStep ?? 1;
+      const predicted = order > root;
+      if (predicted && (order - root) % step !== 0) return null; // an order the bundle does not hold
       const rawP = this.read(face, order, ix, iy);
-      const parentP = order > root ? this.grid(face, order - 1, ix >> 1, iy >> 1) : Promise.resolve(null);
+      const parentP = predicted ? this.grid(face, order - step, ix >> step, iy >> step) : Promise.resolve(null);
       const [raw, parent] = await Promise.all([rawP, parentP]);
-      if (!raw || (order > root && !parent)) return null;
-      const t = parseHpxd(await inflateRaw(raw));
+      if (!raw || (predicted && !parent)) return null;
+      // Stored as raw DEFLATE; bytes that already start with "HD" are used as they are (HPXD.md section 2).
+      const bytes = raw[0] === 0x48 && raw[1] === 0x44 ? raw : await inflateRaw(raw);
+      const ranged = bytes[2] === 3 || bytes[2] === 4;
+      const gap = ranged ? bytes[8] : 1;
+      if (predicted && gap !== step) throw new Error(`hpxd: tile predicted ${gap} orders up, but orderStep is ${step}`);
+      if (ranged) return { order, ...decodeFromAncestor(bytes, parent, ix, iy) };
+      const t = parseHpxd(bytes);
       const W = t.width;
-      if (order <= root) {
+      if (!predicted) {
         const h = heightsOf(t, null);
         for (let i = 0; i < h.length; i++) if (Number.isNaN(h[i])) h[i] = 0;
         return { order, width: W, fill: h, valid: t.valid };

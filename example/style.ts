@@ -6,7 +6,7 @@ import type { FillExtrusionLayerSpecification, HillshadeLayerSpecification, Styl
  * when `buildingsUrl` is given, and hill shading from an EqualTiles elevation bundle when `demUrl` is
  * given (its source "dem-terrain" can carry 3D terrain).
  */
-export function equalTilesStyle(sourceUrl: string, buildingsUrl?: string, underlay = true, plusUrl?: string, demUrl?: string, landcoverUrl?: string): StyleSpecification {
+export function equalTilesStyle(sourceUrl: string, buildingsUrl?: string, underlay = true, placesUrl?: string, demUrl?: string, landcoverUrl?: string): StyleSpecification {
   const road = (id: string, filter: unknown[], color: string, width: [number, number, number, number]) => ({
     id,
     type: "line" as const,
@@ -24,8 +24,8 @@ export function equalTilesStyle(sourceUrl: string, buildingsUrl?: string, underl
     glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
     sources: {
       equaltiles: { type: "vector", url: sourceUrl },
-      // Green areas (landuse: park, grass, forest, ...) and place names, which the base bundle lacks.
-      ...(plusUrl ? { plus: { type: "vector" as const, url: plusUrl } } : {}),
+      // Place names, which the base bundle keeps in a bundle of its own.
+      ...(placesUrl ? { places: { type: "vector" as const, url: placesUrl } } : {}),
       // Low-zoom global landcover (Norder 0-5) so green areas stay visible below z6.
       ...(landcoverUrl ? { landcover: { type: "vector" as const, url: landcoverUrl } } : {}),
       // Land from the coarse tiles only (maxzoom 6), always loaded and stretched under the detailed
@@ -52,7 +52,7 @@ export function equalTilesStyle(sourceUrl: string, buildingsUrl?: string, underl
           "fill-opacity": 0.8,
         },
       }] : []),
-      { id: "landuse", type: "fill", source: plusUrl ? "plus" : "equaltiles", "source-layer": "landuse", paint: { "fill-color": ["match", ["get", "kind"], ["forest", "wood"], "#d6e6c8", ["park", "grass", "garden"], "#dcebcd", "#ebe7dc"], "fill-opacity": 0.8 } },
+      { id: "landuse", type: "fill", source: "equaltiles", "source-layer": "landuse", paint: { "fill-color": ["match", ["get", "kind"], ["forest", "wood"], "#d6e6c8", ["park", "grass", "garden"], "#dcebcd", "#ebe7dc"], "fill-opacity": 0.8 } },
       ...(demUrl ? [<HillshadeLayerSpecification>{
         id: "hillshade",
         type: "hillshade",
@@ -82,7 +82,7 @@ export function equalTilesStyle(sourceUrl: string, buildingsUrl?: string, underl
       {
         id: "places",
         type: "symbol",
-        source: plusUrl ? "plus" : "equaltiles",
+        source: placesUrl ? "places" : "equaltiles",
         "source-layer": "places",
         layout: { "text-field": ["get", "name"], "text-font": ["Open Sans Semibold"], "text-size": 12 },
         paint: { "text-color": "#333", "text-halo-color": "#fff", "text-halo-width": 1.5 },
@@ -91,30 +91,29 @@ export function equalTilesStyle(sourceUrl: string, buildingsUrl?: string, underl
   };
 }
 
-/** Building bundle from ?buildings=: osm (MVT, the default), overture (MLT, on Hugging Face), a URL, or none. */
+/** The OpenStreetMap base bundle of the examples (layers earth, landuse, water, roads). */
+export const BASE_BUNDLE = "https://huggingface.co/datasets/KenjiYoshida/equaltiles-osm-mlt/resolve/main";
+
+/** Building bundle from ?buildings=: OpenStreetMap (the default), a URL, or none. */
 export function buildingsBundle(params: URLSearchParams): string | undefined {
-  const named: Record<string, string> = {
-    osm: "https://tiles.equaltiles.org/osm-world-buildings",
-    overture: "https://huggingface.co/datasets/KenjiYoshida/equaltiles-overture-buildings/resolve/main/world",
-  };
   const b = params.get("buildings") ?? "osm";
-  return b === "none" ? undefined : named[b] ?? b;
+  return b === "none" ? undefined : b === "osm" ? "https://huggingface.co/datasets/KenjiYoshida/equaltiles-osm/resolve/main" : b;
 }
 
-/** Green areas and place names bundle from ?plus=: the OSM plus bundle (default), a URL, or none. */
-export function plusBundle(params: URLSearchParams): string | undefined {
-  const p = params.get("plus") ?? "https://tiles.equaltiles.org/osm-world-plus";
+/** Place names bundle from ?places=: OpenStreetMap (the default), a URL, or none. */
+export function placesBundle(params: URLSearchParams): string | undefined {
+  const p = params.get("places") ?? `${BASE_BUNDLE}/places`;
   return p === "none" ? undefined : p;
 }
 
 /** Elevation bundle from ?dem=: the world DEM (default), a URL, or none. */
 export function demBundle(params: URLSearchParams): string | undefined {
-  const d = params.get("dem") ?? "https://tiles.equaltiles.org/dem-world";
+  const d = params.get("dem") ?? "https://huggingface.co/datasets/KenjiYoshida/equaltiles-dem/resolve/main";
   return d === "none" ? undefined : d;
 }
 
-/** Low-zoom global landcover bundle (Norder 0-5) from ?landcover=: Daylight Landcover (default), a URL, or none. */
+/** Low-zoom landcover bundle from ?landcover=: a URL. None by default. */
 export function landcoverBundle(params: URLSearchParams): string | undefined {
-  const l = params.get("landcover") ?? "https://z.yuiseki.net/static/equaltiles/yuiseki/daylight-landcover";
-  return l === "none" ? undefined : l;
+  const l = params.get("landcover");
+  return !l || l === "none" ? undefined : l;
 }

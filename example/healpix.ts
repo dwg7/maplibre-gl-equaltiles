@@ -3,28 +3,28 @@ import { addProjection, addProtocol, Map as MaplibreMap, setWorkerUrl, TerrainCo
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { bundleLatitude, GEODETIC, healpixCrs, Protocol } from "../src/index.ts";
-import { buildingsBundle, demBundle, equalTilesStyle, landcoverBundle, plusBundle } from "./style.ts";
+import { BASE_BUNDLE, buildingsBundle, demBundle, equalTilesStyle, landcoverBundle, placesBundle } from "./style.ts";
 import { TrueNorthNavigationControl } from "./compass.ts";
 import { HEALPIX_BEARING, healpixNorth, linkTo } from "./switch.ts";
 
 setWorkerUrl(workerUrl);
 const params = new URLSearchParams(location.search);
-const bundle = params.get("bundle") ?? "https://tiles.equaltiles.org/osm-world-base-mlt";
+const bundle = params.get("bundle") ?? BASE_BUNDLE;
 const buildings = buildingsBundle(params);
-const plus = plusBundle(params);
+const places = placesBundle(params);
 const landcover = landcoverBundle(params);
 const dem = demBundle(params);
 // The plane is cut on one latitude (EqualTiles SPEC section 2: authalic since 2026-12-20, geodetic
 // before): take the base bundle's, from its index.json. A bundle on the other one would sit up to
 // 14 km off here, so it is named in the console (the Mercator page draws each bundle on its own).
-const bundles = [bundle, plus, buildings, dem, landcover].filter((u): u is string => !!u);
+const bundles = [bundle, places, buildings, dem, landcover].filter((u): u is string => !!u);
 const latitudes = await Promise.all(bundles.map((u) => bundleLatitude(u).catch(() => undefined)));
 const latitude = latitudes[0] ?? GEODETIC;
 latitudes.forEach((l, i) => {
   if (l && l.authalic !== latitude.authalic) console.warn(`EqualTiles: ${bundles[i]} is on the ${l.authalic ? "authalic" : "geodetic"} latitude, the map on the ${latitude.authalic ? "authalic" : "geodetic"} one: it is drawn up to 14 km off.`);
 });
 addProjection(healpixCrs("custom:healpix", latitude));
-// As in the Mercator example: bundles load in turn (base map, green areas and names, buildings,
+// As in the Mercator example: bundles load in turn (base map, place names, buildings,
 // elevation; ?order=0 loads them all at once), tiles nearest the screen centre first, ?parallel= at
 // a time per bundle (default 8), tiles built in a worker (?workers=0: on the main thread).
 const order = params.get("order") !== "0";
@@ -39,27 +39,25 @@ const protocol = new Protocol({
     // them, as the Mercator example does from z12 (grid z13 is about Mercator z12.3 in Tokyo).
     // ?bldminzoom= sets the first grid zoom, ?bldarea= drops buildings under that many square pixels.
     ...(buildings ? { [buildings]: { wholeFeatures: true, minZoom: Number(params.get("bldminzoom") ?? 13), floorMinArea: Number(params.get("bldarea") ?? 0), priority: order ? 2 : 0 } } : {}),
-    ...(plus ? { [plus]: { layerMaxOrder: { landuse: 10 }, priority: order ? 1 : 0 } } : {}),
+    ...(places ? { [places]: { priority: order ? 1 : 0 } } : {}),
     ...(landcover ? { [landcover]: { priority: order ? 1 : 0 } } : {}),
     ...(dem ? { [dem]: { priority: order ? 3 : 0 } } : {}),
   },
 });
 addProtocol("equaltiles-healpix", protocol.healpix);
 
-// Same layers as the Mercator example. "earth" stops at order 9 (grid zoom 12) in the OSM bundle,
-// so it gets its own source with maxzoom 12 and MapLibre overzooms it.
-const style: StyleSpecification = equalTilesStyle(`equaltiles-healpix://${bundle}`, buildings && `equaltiles-healpix://${buildings}`, false, plus && `equaltiles-healpix://${plus}`, dem && `equaltiles-healpix://${dem}`, landcover && `equaltiles-healpix://${landcover}`);
+// Same layers as the Mercator example. "earth" stops at order 8 (grid zoom 11) in the OSM bundle,
+// so it gets its own source with maxzoom 11 and MapLibre overzooms it.
+const style: StyleSpecification = equalTilesStyle(`equaltiles-healpix://${bundle}`, buildings && `equaltiles-healpix://${buildings}`, false, places && `equaltiles-healpix://${places}`, dem && `equaltiles-healpix://${dem}`, landcover && `equaltiles-healpix://${landcover}`);
 // 3D terrain is on unless ?terrain=0 (the terrain button toggles it).
 if (dem && params.get("terrain") !== "0") style.terrain = { source: "dem-terrain", exaggeration: 1 };
 style.projection = { type: "custom:healpix" } as never;
-style.sources.earth = { type: "vector", tiles: [`equaltiles-healpix://${bundle}/{z}/{x}/{y}`], minzoom: 0, maxzoom: 12 };
+style.sources.earth = { type: "vector", tiles: [`equaltiles-healpix://${bundle}/{z}/{x}/{y}`], minzoom: 0, maxzoom: 11 };
 for (const l of style.layers) if (l.id === "earth") (l as { source: string }).source = "earth";
-// The plus bundle keeps landuse at orders 6-10 only (grid zoom 13): the same trick.
-if (plus) {
-  style.sources["plus-landuse"] = { type: "vector", tiles: [`equaltiles-healpix://${plus}/{z}/{x}/{y}`], minzoom: 0, maxzoom: 13 };
-  for (const l of style.layers) if (l.id === "landuse") (l as { source: string }).source = "plus-landuse";
-}
-// Low-zoom landcover covers Norder 0-5 (grid zoom 0-8); plus takes over at Norder 6 (grid zoom 9).
+// landuse stops at order 10 (grid zoom 13): the same trick.
+style.sources.landuse = { type: "vector", tiles: [`equaltiles-healpix://${bundle}/{z}/{x}/{y}`], minzoom: 0, maxzoom: 13 };
+for (const l of style.layers) if (l.id === "landuse") (l as { source: string }).source = "landuse";
+// Low-zoom landcover covers Norder 0-5 (grid zoom 0-8); the base bundle takes over at Norder 6.
 if (landcover) {
   for (const l of style.layers) if (l.id === "landcover") (l as { maxzoom?: number }).maxzoom = 9;
 }

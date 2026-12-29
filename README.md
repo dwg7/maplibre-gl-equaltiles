@@ -26,8 +26,9 @@ npm install maplibre-gl-equaltiles maplibre-gl
 import { addProtocol, Map } from "maplibre-gl";
 import { Protocol } from "maplibre-gl-equaltiles";
 
-// The OSM base bundle keeps the "earth" (land) layer only down to HEALPix order 9.
-const protocol = new Protocol({ layerMaxOrder: { earth: 9 } });
+const base = "https://huggingface.co/datasets/KenjiYoshida/equaltiles-osm-mlt/resolve/main";
+// The OSM base bundle keeps the "earth" (land) layer only down to HEALPix order 8.
+const protocol = new Protocol({ layerMaxOrder: { earth: 8 } });
 addProtocol("equaltiles", protocol.tile);
 
 new Map({
@@ -36,7 +37,7 @@ new Map({
     version: 8,
     projection: { type: "globe" },
     sources: {
-      osm: { type: "vector", url: "equaltiles://https://tiles.equaltiles.org/osm-world-base-mlt" },
+      osm: { type: "vector", url: `equaltiles://${base}` },
     },
     layers: [
       { id: "ocean", type: "background", paint: { "background-color": "#a9cbe0" } },
@@ -52,7 +53,7 @@ new Map({
 - `equaltiles://<bundle URL>/{z}/{x}/{y}` returns one Mercator vector tile.
 
 The layers and properties are those of the bundle. For the OSM base bundle: `earth`, `landuse`,
-`water` (polygons and waterway lines), `roads` (`kind`, `kind_detail`, `name`, `ref`, ...), `places`.
+`water` (polygons and waterway lines) and `roads` (`kind`, `is_tunnel`, `is_bridge`, ...).
 See [`example/style.ts`](example/style.ts) for a full style.
 
 ## Or draw the HEALPix projection itself (maplibre-gl 6, experimental)
@@ -69,7 +70,7 @@ y points up, MVT y points down).
 import { addProjection, addProtocol, Map } from "maplibre-gl";
 import { bundleLatitude, healpixCrs, Protocol } from "maplibre-gl-equaltiles";
 
-const bundle = "https://tiles.equaltiles.org/osm-world-base-mlt";
+const bundle = "https://huggingface.co/datasets/KenjiYoshida/equaltiles-osm-mlt/resolve/main";
 // The plane is cut on the bundle's latitude (see "Authalic and geodetic latitude").
 addProjection(healpixCrs("custom:healpix", await bundleLatitude(bundle)));
 const protocol = new Protocol();
@@ -84,8 +85,8 @@ new Map({
     projection: { type: "custom:healpix" },
     sources: {
       osm: { type: "vector", url: `equaltiles-healpix://${bundle}` },
-      // earth stops at order 9 = grid zoom 12; MapLibre overzooms it from there
-      earth: { type: "vector", tiles: [`equaltiles-healpix://${bundle}/{z}/{x}/{y}`], minzoom: 7, maxzoom: 12 },
+      // earth stops at order 8 = grid zoom 11; MapLibre overzooms it from there
+      earth: { type: "vector", tiles: [`equaltiles-healpix://${bundle}/{z}/{x}/{y}`], minzoom: 7, maxzoom: 11 },
     },
     layers: [/* as above, with source "earth" for the earth layer */],
   },
@@ -153,43 +154,37 @@ The tiles are drawn as they are, so the map cannot undo it.
 
 ## Parks and place names
 
-The OSM base bundle has almost no `landuse`. Green areas (`landuse`: park, grass, forest,
-cemetery, golf_course, ...) and place names (`places`, with `name`, `name:en`, `population`) are in
-the plus bundle, `https://tiles.equaltiles.org/osm-world-plus` (MVT). It stores `landuse` at
-orders 6 to 10 only, so give it `layerMaxOrder: { landuse: 10 }` (finer zooms read order 10) and
-`layerMinOrder: { landuse: 6 }` (zooms down to about z6 read order 6, keeping large green areas only):
+Green areas (`landuse`: park, grass, forest, ...) are in the OSM base bundle at orders 6 to 10
+only, so give it `layerMaxOrder: { landuse: 10 }` (finer zooms read order 10) and
+`layerMinOrder: { landuse: 6 }` (coarser zooms read order 6, keeping large green areas only).
+Place names (`places`, with `name`, `name:en`, `population`) are a bundle of their own, in the
+`places/` folder of the base bundle:
 
 ```ts
-const plus = "https://tiles.equaltiles.org/osm-world-plus";
+const base = "https://huggingface.co/datasets/KenjiYoshida/equaltiles-osm-mlt/resolve/main";
+const places = `${base}/places`;
 const protocol = new Protocol({
-  layerMaxOrder: { earth: 9 },
-  bundles: { [plus]: { layerMaxOrder: { landuse: 10 }, layerMinOrder: { landuse: 6 } } },
+  bundles: { [base]: { layerMaxOrder: { earth: 8, landuse: 10 }, layerMinOrder: { landuse: 6 } } },
 });
 ```
 
-Order-6 plus tiles weigh 230-575 KiB around Tokyo, so this costs bytes: a z6.5 view of central Japan
-reads about 7 MB.
-
 In native mode, read `landuse` from a source with `maxzoom: 13` instead (grid zoom = order + 3).
-The examples use it unless `?plus=none`.
+The examples draw place names unless `?places=none`.
 
 ## Buildings
 
 The EqualTiles building bundles hold one layer, `buildings`, with `height` and `min_height` in
 metres where known. They have only order 12, so they start at Mercator z13 (HEALPix grid z15).
 
-| bundle | format | URL |
-|---|---|---|
-| OpenStreetMap | MVT | `https://tiles.equaltiles.org/osm-world-buildings` |
-| Overture Maps (2.5 billion) | MLT | `https://huggingface.co/datasets/KenjiYoshida/equaltiles-overture-buildings/resolve/main/world` |
+The OpenStreetMap buildings are `https://huggingface.co/datasets/KenjiYoshida/equaltiles-osm/resolve/main` (MLT).
 
 MLT and MVT tiles are both read (the format is told from the bytes), and `index.json` is read also
 when it is stored gzip-compressed. Each building is stored whole in the tile holding its centroid, so
 set `wholeFeatures` for these bundles:
 
 ```ts
-const buildings = "https://tiles.equaltiles.org/osm-world-buildings";
-const protocol = new Protocol({ layerMaxOrder: { earth: 9 }, bundles: { [buildings]: { wholeFeatures: true } } });
+const buildings = "https://huggingface.co/datasets/KenjiYoshida/equaltiles-osm/resolve/main";
+const protocol = new Protocol({ bundles: { [buildings]: { wholeFeatures: true } } });
 // style: { type: "vector", url: `equaltiles://${buildings}` } and a fill-extrusion layer on "buildings"
 ```
 
@@ -199,20 +194,21 @@ view (with 3D terrain, and when the map is tilted), so the z12 tiles should hold
 as the z13 ones: with a larger `floorMinArea` (4 square pixels is about 1000 m² in Tokyo) the z12
 tiles show only large buildings, and the houses vanish in a band that moves as the map is dragged.
 The bundles have no coarser tiles, so z12 downloads the order-12 tiles in full either way: a z12.4
-view of central Tokyo tilted 55° reads about 23 MB (2.2 MB when buildings start at z13). Further
+view of central Tokyo tilted 55° read about 23 MB (2.2 MB when buildings started at z13; measured
+with the earlier MVT buildings bundle). Further
 away in a tilted view, MapLibre draws z10 tiles and coarser, and there are no buildings there.
 
-The example takes `?buildings=osm` (default), `?buildings=overture`, a bundle URL, or `?buildings=none`,
+The example takes `?buildings=osm` (default), a bundle URL, or `?buildings=none`,
 draws buildings from z12 (`?bldminzoom=13` to start at z13, `?bldarea=` for an area threshold at z12).
 
 ## Elevation (hill shading and 3D terrain)
 
 An elevation bundle (`"kind": "raster-dem"` in its `index.json`), such as
-`https://tiles.equaltiles.org/dem-world`, is answered with Web Mercator Terrarium PNG tiles, so it
+`https://huggingface.co/datasets/KenjiYoshida/equaltiles-dem/resolve/main`, is answered with Web Mercator Terrarium PNG tiles, so it
 works as a `raster-dem` source for `hillshade` layers and for `terrain`:
 
 ```ts
-const dem = "equaltiles://https://tiles.equaltiles.org/dem-world";
+const dem = "equaltiles://https://huggingface.co/datasets/KenjiYoshida/equaltiles-dem/resolve/main";
 // sources:
 //   dem:           { type: "raster-dem", url: dem, tileSize: 512, encoding: "terrarium" }
 //   "dem-terrain": { type: "raster-dem", url: dem, tileSize: 512, encoding: "terrarium" }
@@ -252,7 +248,7 @@ Details of versions 1 and 2, checked against live data:
   at 3583 m instead of 3771 m.
 - A parent pixel without a value makes the prediction 0 (coastal pixels then decode to
   about 0 m).
-- `dem-world` has a Norder 10 over Japan (from GSI DEM10B) in version 2: the header has one more
+- The earlier `https://tiles.equaltiles.org/dem-world` has a Norder 10 over Japan (from GSI DEM10B) in version 2: the header has one more
   byte, `div` (4), and heights are in steps of (2·tol + 1) / div metres, with the prediction
   rounded to 1/div. The top of Mt Fuji then decodes to 3773 m.
 
@@ -311,7 +307,7 @@ Reload the MapLibre source so it requests tiles again. For example, with a vecto
 the bundle URL from the first example:
 
 ```js
-const bundle = "https://tiles.equaltiles.org/osm-world-base-mlt";
+const bundle = "https://huggingface.co/datasets/KenjiYoshida/equaltiles-osm-mlt/resolve/main";
 protocol.setOrderOffset(bundle, -0.75);
 map.getSource("osm").setUrl(`equaltiles://${bundle}`);
 ```
@@ -360,8 +356,8 @@ are often done before the ones in the middle of the screen. Two options change t
 
 - `priority` per bundle: a bundle's tiles start only when no bundle with a smaller number has
   tiles waiting or downloading. A tile stops holding the next bundles back once its data is in,
-  while it is still being built (elevation tiles: once built). The example uses base map 0, green
-  areas and names 1, buildings 2, elevation 3 (`?order=0` loads them all at once).
+  while it is still being built (elevation tiles: once built). The example uses base map 0, place
+  names 1, buildings 2, elevation 3 (`?order=0` loads them all at once).
 - `center` and `parallelTiles`: at most `parallelTiles` tiles of a bundle download at once, the
   others wait in order of their distance on the ground from the screen centre, across zooms (a
   tilted view asks for near z13 tiles and far z6 tiles together). The example passes the map's
@@ -370,7 +366,7 @@ are often done before the ones in the middle of the screen. Two options change t
 ```ts
 new Protocol({
   center: () => map.getCenter().toArray(),
-  bundles: { [plus]: { priority: 1 }, [buildings]: { priority: 2 }, [dem]: { priority: 3 } },
+  bundles: { [places]: { priority: 1 }, [buildings]: { priority: 2 }, [dem]: { priority: 3 } },
 });
 ```
 
@@ -418,10 +414,10 @@ the Earth; fill this layer for the ocean, and keep the background for "outside".
   result is one ring with the same integer area. Lines with matching properties and IDs join at
   exact endpoints of degree two, keeping the direction of their fragments when those agree.
   Features without IDs are never joined, and features whose ID appears once in a layer are skipped
-  at almost no cost. The OSM bundles of tiles.equaltiles.org carry no feature IDs, so the option
-  changes nothing for them. Holes, ambiguous junctions, and unmatched cuts stay in the output.
-- Overview zooms of the OSM base bundle read every order-4 tile in view: a world view downloads
-  about 10 MB once (with `overview.layers`, unused layers are still downloaded, then dropped).
+  at almost no cost. The earlier OSM bundles of tiles.equaltiles.org carry no feature IDs, so the
+  option changes nothing for them. Holes, ambiguous junctions, and unmatched cuts stay in the output.
+- Overview zooms read every tile of the bundle's coarsest order in view (with `overview.layers`,
+  unused layers are still downloaded, then dropped).
 - Elevation bundles are read (see above), raster image bundles not yet.
 - Elevation tiles are sampled within one HEALPix face; across face edges the nearest edge pixel is
   used, which can leave a faint seam in hill shading there.

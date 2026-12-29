@@ -263,7 +263,20 @@ The EqualTiles SPEC (section 2) takes z = sin(ξ), with ξ the authalic latitude
 GRS80), for bundles made since 2026-12-20, so that every cell has the same area on the ellipsoid.
 Older bundles take z = sin(geodetic latitude). The two differ by up to 0.128° (14 km; 0.12° in
 Tokyo). Each bundle's `index.json` says which (`"lat": "authalic"`, missing means geodetic;
-`"ellipsoid": "GRS80"`, missing means WGS84), and the plugin reads it:
+`"ellipsoid": "GRS80"`, missing means WGS84).
+
+The SPEC says geodetic tiles are not EqualTiles and must not be shown, so the plugin refuses a
+bundle whose `index.json` is geodetic, and one whose `kind` it does not know (it reads vector
+bundles, which have no `kind`, and `"raster-dem"`). For bundles you keep from before 2026-12-20,
+such as those on `tiles.equaltiles.org`, set `allowGeodetic: true`, for all bundles or per bundle:
+
+```ts
+new Protocol({ bundles: { "https://tiles.equaltiles.org/osm-world-base-mlt": { allowGeodetic: true } } });
+```
+
+An `index` passed in the options of `EqualTilesArchive` is used as it is.
+
+For the bundles it reads, the plugin takes each one's latitude:
 
 - Mercator mode converts every bundle on its own latitude: vertices (`faceToMercator`), the tiles a
   Mercator tile covers (`coverBounds`) and elevation pixels. Bundles of both kinds line up.

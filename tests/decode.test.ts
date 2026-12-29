@@ -28,7 +28,7 @@ describe("decodeVectorTile", () => {
 describe("index.json", () => {
   afterEach(() => vi.unstubAllGlobals());
   it("is read also when stored gzip-compressed without Content-Encoding", async () => {
-    const idx = { minOrder: 12, maxOrder: 12, layers: ["buildings"], faces: [{ face: 1, file: "face1.pmtiles" }] };
+    const idx = { lat: "authalic", minOrder: 12, maxOrder: 12, layers: ["buildings"], faces: [{ face: 1, file: "face1.pmtiles" }] };
     vi.stubGlobal("fetch", async () => new Response(gzipSync(JSON.stringify(idx)), { headers: { "content-type": "application/json" } }));
     expect(await new EqualTilesArchive("https://example.test/b").index()).toEqual(idx);
   });
@@ -39,7 +39,7 @@ describe("index.json", () => {
     await expect(bundleLatitude("https://example.test/x")).rejects.toThrow(/lat/);
   });
   it("is read when plain", async () => {
-    const idx = { minOrder: 4, maxOrder: 12, faces: [] };
+    const idx = { lat: "authalic", minOrder: 4, maxOrder: 12, faces: [] };
     vi.stubGlobal("fetch", async () => new Response(JSON.stringify(idx)));
     expect(await new EqualTilesArchive("https://example.test/b").index()).toEqual(idx);
   });

@@ -92,7 +92,7 @@ it("aborts a direct archive request while its index is still loading", async () 
   let finishIndex!: (response: Response) => void;
   vi.stubGlobal("fetch", () => new Promise<Response>((resolve) => { finishIndex = resolve; }));
   try {
-    const archive = new EqualTilesArchive(BUNDLE, { readTile: readPlace });
+    const archive = new EqualTilesArchive(BUNDLE, { readTile: readPlace, allowGeodetic: true });
     const ac = new AbortController();
     const waiting = archive.mercatorTile(12, 3638, 1612, ac.signal);
     ac.abort();

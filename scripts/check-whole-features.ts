@@ -3,7 +3,7 @@ import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { EqualTilesArchive } from "../src/archive.ts";
 const url = process.argv[2] ?? "https://tiles.equaltiles.org/osm-world-buildings";
-const on = new EqualTilesArchive(url, { wholeFeatures: true }), off = new EqualTilesArchive(url);
+const on = new EqualTilesArchive(url, { wholeFeatures: true, allowGeodetic: true }), off = new EqualTilesArchive(url, { allowGeodetic: true });
 const z = 16, n = 2 ** z;
 const cx = Math.floor(((139.7671 + 180) / 360) * n), cy = Math.floor(((1 - Math.log(Math.tan(Math.PI / 4 + (35.6812 * Math.PI) / 360)) / Math.PI) / 2) * n);
 const count = (b: Uint8Array) => { const l = new VectorTile(new PbfReader(b)).layers.buildings; return l ? l.length : 0; };

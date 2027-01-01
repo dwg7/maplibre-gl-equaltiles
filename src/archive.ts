@@ -35,8 +35,10 @@ export interface EqualTilesIndex {
   levels?: { step?: number };
   extent?: number;
   faces: { face: number; file: string; tiles?: number; bytes?: number }[];
-  /** Elevation bundles: tiles from this order down hold differences from the parent. */
+  /** Elevation bundles: orders finer than this hold differences from an ancestor. Default minOrder. */
   rootOrder?: number;
+  /** Elevation bundles: the distance between held orders finer than rootOrder. Default 1. */
+  orderStep?: number;
   /** Elevation and raster bundles: tile width in pixels. */
   width?: number;
   /** Latitude z is taken on (SPEC section 2): "authalic", or "geodetic" when missing. */
@@ -49,6 +51,12 @@ export interface EqualTilesIndex {
 export type RawTileReader = (face: number, order: number, ix: number, iy: number) => Promise<Uint8Array | undefined>;
 
 export interface ArchiveOptions {
+  /**
+   * Read a bundle whose index.json is on the geodetic latitude (no `lat`, or "geodetic"). The SPEC
+   * says such tiles are not EqualTiles and must not be shown, so they are refused by default. For
+   * bundles you keep from before 2026-12-20.
+   */
+  allowGeodetic?: boolean;
   /**
    * Shift of the chosen HEALPix order. Default -0.5: the matching order rounded down, as the HEALPix
    * page does. 0 rounds to the nearest (4x the tiles on half the zooms); +1 fetches finer tiles.
@@ -246,7 +254,7 @@ export async function bundleLatitude(baseUrl: string): Promise<Latitude> {
 
 export class EqualTilesArchive {
   readonly baseUrl: string;
-  private readonly opts: Required<Omit<ArchiveOptions, "readTile" | "index" | "layerMaxOrder" | "layerMinOrder" | "overview" | "bundles" | "dem" | "minZoom" | "priority">>;
+  private readonly opts: Required<Omit<ArchiveOptions, "readTile" | "index" | "layerMaxOrder" | "layerMinOrder" | "allowGeodetic" | "overview" | "bundles" | "dem" | "minZoom" | "priority">>;
   private readonly layerMinOrder: Record<string, number>;
   private readonly flipped = new Map<string, Promise<FlippedTile | null>>();
   /** Finished Mercator tiles, least recently used first. */
@@ -295,7 +303,14 @@ export class EqualTilesArchive {
     this.layerMinOrder = options.layerMinOrder ?? {};
     this.indexPromise = (options.index
       ? Promise.resolve(options.index)
-      : readIndex(`${this.baseUrl}/index.json`)).then((index) => {
+      : readIndex(`${this.baseUrl}/index.json`).then((index) => {
+          // An index passed in the options is the caller's own; one read from the bundle is checked.
+          if (index.lat !== undefined && index.lat !== "geodetic") return index;
+          if (options.allowGeodetic) return index;
+          throw new Error(`EqualTiles: ${this.baseUrl} is on the geodetic latitude, which the SPEC does not allow; set allowGeodetic to read it anyway`);
+        })).then((index) => {
+      // A reader skips a kind it does not know (SPEC section 7): the tiles could be anything.
+      if (index.kind !== undefined && index.kind !== "raster-dem") throw new Error(`EqualTiles: ${this.baseUrl} has kind ${JSON.stringify(index.kind)}, which this plugin does not read`);
       // An unknown lat or ellipsoid rejects the index: nothing is drawn rather than drawn 14 km off.
       this.lat = latitudeOf(index);
       this.loadedIndex = index;
